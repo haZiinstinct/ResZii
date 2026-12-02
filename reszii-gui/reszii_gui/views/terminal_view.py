@@ -4,12 +4,15 @@ from __future__ import annotations
 
 import os
 import re
+import shlex
+import shutil
 import signal
+import struct
 import subprocess
 import sys
 import threading
 
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import QEvent, Qt, Signal
 from PySide6.QtGui import QCursor, QFont, QTextCursor
 from PySide6.QtWidgets import (
     QHBoxLayout,
@@ -24,7 +27,31 @@ from PySide6.QtWidgets import (
 from ..theme import COLORS
 from ..widgets import BentoCard, PageHeader
 
-_ANSI_ESCAPE = re.compile(r"\x1B(?:[@-Z\\-_]|\[[0-?]*[ -/]*[@-~])")
+_ANSI_ESCAPE = re.compile(r"\x1B(?:[@-Z\\-_]|\[[0-?]*[ -/]*[@-~]|\][^\x07\x1B]*(?:\x07|\x1B\\))")
+
+# Full-screen programs need cursor control: the embedded line view cannot draw them, so they get a real window
+_TUI_PROGRAMS = frozenset(
+    {"claude", "agy", "clonezilla", "nwipe", "testdisk", "photorec", "htop", "top", "btop", "nano", "vim", "vi",
+     "less", "man", "mc", "cfdisk", "gdisk", "fdisk", "parted", "nmtui", "bluetoothctl", "chntpw", "ssh"}
+)
+_EXTERNAL_TERMINALS = ("xfce4-terminal", "x-terminal-emulator", "xterm")
+
+
+def _tui_program(cmd: str) -> str | None:
+    """Name of the full-screen program a command line starts (after sudo/env prefixes), else None."""
+    try:
+        words = shlex.split(cmd)
+    except ValueError:
+        return None
+    while words and (words[0] in {"sudo", "env", "exec"} or "=" in words[0] or words[0].startswith("-")):
+        words.pop(0)
+    if not words or any(tok in {"|", ">", ">>", "<"} for tok in words):
+        return None
+    name = os.path.basename(words[0])
+    # `parted --script`, `fdisk -l`, `top -b` print and exit: fine inline
+    if name in {"parted", "fdisk", "gdisk", "top", "ssh"} and len(words) > 2:
+        return None
+    return name if name in _TUI_PROGRAMS else None
 
 
 class TerminalView(QWidget):
@@ -60,6 +87,7 @@ class TerminalView(QWidget):
             ("Befehls-Hilfe", "__LIBRARY__", "chip"),
             ("sudo clonezilla", "sudo clonezilla", "chip"),
             ("lsblk -f", "lsblk -f", "chip"),
+            ("Eigenes Fenster", "__EXTERNAL__", "chip"),
             ("Strg+C", "__SIGINT__", "chip-danger"),
             ("Neu starten", "__RESTART__", "chip"),
         ]
@@ -71,6 +99,9 @@ class TerminalView(QWidget):
                 btn.clicked.connect(self.send_sigint)
             elif cmd == "__RESTART__":
                 btn.clicked.connect(self.restart_shell)
+            elif cmd == "__EXTERNAL__":
+                btn.setToolTip("Öffnet ein vollwertiges Terminalfenster (für Vollbild-Programme)")
+                btn.clicked.connect(lambda _=False: self.open_external_terminal())
             elif cmd == "__LIBRARY__":
                 btn.clicked.connect(self.open_library_requested.emit)
             else:
@@ -104,6 +135,8 @@ class TerminalView(QWidget):
         self.cmd_input = QLineEdit()
         self.cmd_input.setPlaceholderText("Befehl eingeben (z. B. claude, clonezilla, rsync, reszii-cli inspect storage)…")
         self.cmd_input.returnPressed.connect(self._on_submit)
+        self.cmd_input.installEventFilter(self)
+        self._history_pos = 0
         btn_run = QPushButton("Ausführen")
         btn_run.setProperty("variant", "primary")
         btn_run.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
@@ -125,13 +158,23 @@ class TerminalView(QWidget):
                 master_fd, slave_fd = pty.openpty()
                 shell = os.environ.get("SHELL", "/bin/bash")
                 self._pty_master_fd = master_fd
+                self._apply_window_size()
+
+                # `setsid -c` makes the PTY the controlling terminal of a new session: job control, Ctrl+C
+                # reaching the foreground job, and /dev/tty for sudo/ssh password prompts
+                setsid = shutil.which("setsid")
+                argv = [setsid, "-c", shell, "-i"] if setsid else [shell, "-i"]
+                # TERM=dumb: the view shows plain lines, so programs must not send cursor movements
+                env = {**os.environ, "TERM": "dumb", "PAGER": "cat", "GIT_PAGER": "cat", "SYSTEMD_PAGER": ""}
                 self._proc = subprocess.Popen(
-                    [shell, "-i"],
+                    argv,
                     stdin=slave_fd,
                     stdout=slave_fd,
                     stderr=slave_fd,
                     close_fds=True,
-                    start_new_session=True,
+                    # with setsid the child must not be a group leader yet, otherwise setsid forks
+                    start_new_session=setsid is None,
+                    env=env,
                 )
                 os.close(slave_fd)
                 self._reader_thread = threading.Thread(target=self._read_pty_loop, daemon=True)
@@ -174,9 +217,77 @@ class TerminalView(QWidget):
             self.output_received.emit(text)
 
     def _append_output(self, text: str) -> None:
-        self.output.moveCursor(QTextCursor.MoveOperation.End)
-        self.output.insertPlainText(text)
-        self.output.moveCursor(QTextCursor.MoveOperation.End)
+        cursor = self.output.textCursor()
+        cursor.movePosition(QTextCursor.MoveOperation.End)
+        # Minimal line discipline for progress output: \r rewrites the current line, \b erases one character
+        for chunk in re.split(r"(\r\n|\r|\x08|\x07)", text):
+            if chunk == "\r\n":
+                cursor.insertText("\n")
+            elif chunk == "\r":
+                cursor.movePosition(QTextCursor.MoveOperation.StartOfLine, QTextCursor.MoveMode.KeepAnchor)
+                cursor.removeSelectedText()
+            elif chunk == "\x08":
+                if not cursor.atBlockStart():
+                    cursor.deletePreviousChar()
+            elif chunk and chunk != "\x07":
+                cursor.insertText(chunk)
+        self.output.setTextCursor(cursor)
+        self.output.ensureCursorVisible()
+
+    def _apply_window_size(self) -> None:
+        """Tell the PTY how many columns/rows the view shows, so wrapping and tables fit."""
+        if self._pty_master_fd is None or sys.platform == "win32":
+            return
+        import fcntl  # noqa: PLC0415
+        import termios  # noqa: PLC0415
+
+        metrics = self.output.fontMetrics()
+        viewport = self.output.viewport().size()
+        cols = max(40, viewport.width() // max(1, metrics.horizontalAdvance("M")))
+        rows = max(10, viewport.height() // max(1, metrics.lineSpacing()))
+        try:
+            fcntl.ioctl(self._pty_master_fd, termios.TIOCSWINSZ, struct.pack("HHHH", rows, cols, 0, 0))
+        except OSError:
+            pass
+
+    def resizeEvent(self, event) -> None:
+        super().resizeEvent(event)
+        self._apply_window_size()
+
+    def eventFilter(self, obj, event) -> bool:
+        if obj is self.cmd_input and event.type() == QEvent.Type.KeyPress:
+            key, mods = event.key(), event.modifiers()
+            if key in (Qt.Key.Key_Up, Qt.Key.Key_Down) and self._history:
+                step = -1 if key == Qt.Key.Key_Up else 1
+                self._history_pos = max(0, min(len(self._history), self._history_pos + step))
+                self.cmd_input.setText(self._history[self._history_pos] if self._history_pos < len(self._history) else "")
+                return True
+            if mods == Qt.KeyboardModifier.ControlModifier and not self.cmd_input.hasSelectedText():
+                if key == Qt.Key.Key_C:
+                    self.send_sigint()
+                    return True
+                if key == Qt.Key.Key_D and not self.cmd_input.text():
+                    self._write_raw(b"\x04")
+                    return True
+        return super().eventFilter(obj, event)
+
+    def open_external_terminal(self, cmd: str | None = None) -> bool:
+        """Open a real terminal emulator, optionally running `cmd` and waiting for Enter afterwards."""
+        term = next((t for t in _EXTERNAL_TERMINALS if shutil.which(t)), None)
+        if term is None:
+            self.output_received.emit("// Kein Terminal-Emulator gefunden (xfce4-terminal/xterm).\n")
+            return False
+        argv = [term]
+        if cmd:
+            script = f"{cmd}; echo; read -rp 'Beendet. Enter zum Schließen...'"
+            argv += ["--title", f"ResZii: {cmd}", "-x", "bash", "-lc", script] if term == "xfce4-terminal" else ["-e", "bash", "-lc", script]
+        try:
+            subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+        except OSError as exc:
+            self.output_received.emit(f"// Terminalfenster konnte nicht gestartet werden: {exc}\n")
+            return False
+        self.output_received.emit(f"// {cmd or 'Shell'} läuft in einem eigenen Terminalfenster.\n")
+        return True
 
     def prefill_command(self, cmd: str) -> None:
         """Insert a command into the terminal input field WITHOUT executing it."""
@@ -190,9 +301,14 @@ class TerminalView(QWidget):
         self.send_command(cmd)
 
     def send_command(self, cmd: str) -> None:
-        if cmd.strip():
+        if cmd.strip() and (not self._history or self._history[-1] != cmd):
             self._history.append(cmd)
-        payload = (cmd + "\n").encode("utf-8")
+        self._history_pos = len(self._history)
+        if sys.platform != "win32" and _tui_program(cmd) and self.open_external_terminal(cmd.strip()):
+            return
+        self._write_raw((cmd + "\n").encode("utf-8"))
+
+    def _write_raw(self, payload: bytes) -> None:
         if self._pty_master_fd is not None:
             try:
                 os.write(self._pty_master_fd, payload)
@@ -231,6 +347,9 @@ class TerminalView(QWidget):
             self._pty_master_fd = None
         if self._proc and self._proc.poll() is None:
             try:
+                if sys.platform != "win32":
+                    # SIGHUP to the whole session, like a closing terminal window: also ends background jobs
+                    os.killpg(self._proc.pid, signal.SIGHUP)
                 self._proc.terminate()
             except OSError:
                 pass
