@@ -19,7 +19,14 @@ from PySide6.QtWidgets import (
     QPushButton,
     QVBoxLayout,
 )
-from reszii_auth import AuthProfile, AuthStore, is_claude_cli_available
+from reszii_auth import (
+    DEFAULT_API_BASE_URL,
+    DEFAULT_API_MODEL,
+    AuthProfile,
+    AuthStore,
+    is_claude_cli_available,
+    normalize_base_url,
+)
 
 from .theme import COLORS
 from .widgets import BentoCard, PageHeader
@@ -63,7 +70,8 @@ class LoginDialog(QDialog):
     def __init__(self, store: AuthStore, parent=None) -> None:
         super().__init__(parent)
         self.store = store
-        self.profile: AuthProfile = store.load()
+        # Only the saved profile: an API key from the environment must not be written to disk on "Speichern".
+        self.profile: AuthProfile = store.load(include_env=False)
 
         self.setObjectName("HaziiDialog")
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
@@ -137,7 +145,7 @@ class LoginDialog(QDialog):
 
         self.model_combo = QComboBox()
         self.model_combo.setEditable(True)
-        self.model_combo.addItems(["sonnet", "opus", "haiku", "claude-sonnet-4-5"])
+        self.model_combo.addItems(["sonnet", "opus", "haiku", DEFAULT_API_MODEL])
         form.addRow("Modell:", self.model_combo)
 
         self.api_key_label = QLabel("API-Key:")
@@ -148,7 +156,7 @@ class LoginDialog(QDialog):
 
         self.base_url_label = QLabel("Base-URL:")
         self.base_url_edit = QLineEdit()
-        self.base_url_edit.setPlaceholderText("https://api.anthropic.com")
+        self.base_url_edit.setPlaceholderText(DEFAULT_API_BASE_URL)
         form.addRow(self.base_url_label, self.base_url_edit)
 
         form_card.body_layout.addLayout(form)
@@ -203,13 +211,13 @@ class LoginDialog(QDialog):
         self.base_url_edit.setVisible(not is_cli)
 
         if is_cli:
-            if self.model_combo.currentText() in {"", "claude-sonnet-4-5"}:
+            if self.model_combo.currentText() in {"", DEFAULT_API_MODEL}:
                 self.model_combo.setCurrentText("sonnet")
         else:
             if not self.base_url_edit.text().strip():
-                self.base_url_edit.setText("https://api.anthropic.com")
+                self.base_url_edit.setText(DEFAULT_API_BASE_URL)
             if self.model_combo.currentText() in {"", "sonnet", "opus", "haiku"}:
-                self.model_combo.setCurrentText("claude-sonnet-4-5")
+                self.model_combo.setCurrentText(DEFAULT_API_MODEL)
 
     def _start_browser_login(self) -> None:
         if _launch_claude_browser_login():
@@ -228,8 +236,8 @@ class LoginDialog(QDialog):
             )
 
     def _on_skip_offline(self) -> None:
+        # Offline for this session only - a saved profile stays untouched ("Abmelden" removes it).
         self.profile = AuthProfile(provider="offline", auth_mode="none")
-        self.store.save(self.profile)
         self.accept()
 
     def _on_logout(self) -> None:
@@ -237,6 +245,7 @@ class LoginDialog(QDialog):
         self.profile = AuthProfile(provider="offline", auth_mode="none")
         self.api_key_edit.clear()
         QMessageBox.information(self, "Abgemeldet", "Gespeichertes ResZii-Profil wurde zurückgesetzt.")
+        self.accept()  # the main window drops the provider right away
 
     def _on_save(self) -> None:
         mode = self.provider_combo.currentData()
@@ -257,13 +266,23 @@ class LoginDialog(QDialog):
                     "Bitte Anthropic API-Key eingeben oder auf 'Claude-Account via CLI' wechseln.",
                 )
                 return
+            try:
+                base_url = normalize_base_url(self.base_url_edit.text())
+            except ValueError as exc:
+                QMessageBox.warning(self, "Base-URL abgelehnt", str(exc))
+                return
             self.profile = AuthProfile(
                 provider="anthropic",
                 auth_mode="api_key",
                 api_key=key,
-                base_url=self.base_url_edit.text().strip() or "https://api.anthropic.com",
-                model=model or "claude-sonnet-4-5",
+                base_url=base_url,
+                # CLI aliases are not valid API model IDs
+                model=DEFAULT_API_MODEL if model in {"", "sonnet", "opus", "haiku"} else model,
             )
 
-        self.store.save(self.profile)
+        try:
+            self.store.save(self.profile)
+        except OSError as exc:
+            QMessageBox.critical(self, "Speichern fehlgeschlagen", f"Profil konnte nicht gespeichert werden: {exc}")
+            return
         self.accept()

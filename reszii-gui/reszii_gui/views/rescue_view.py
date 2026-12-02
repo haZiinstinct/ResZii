@@ -29,7 +29,22 @@ from reszii_core import ResZiiEngine
 from ..safety_dialog import SafetyGateDialog
 from ..theme import COLORS
 from ..widgets import BentoCard, PageHeader, SegmentedSwitch
-from ..workers import CallableWorker, JobExecutionWorker
+from ..workers import CallableWorker, JobExecutionWorker, write_job_running
+
+
+def _guarded(method):
+    """Planning runs in the GUI thread and validates user input: show errors instead of crashing the slot."""
+
+    def wrapper(self, *args, **kwargs):
+        try:
+            return method(self)
+        except Exception as exc:
+            self.log_message.emit(f"Aktion abgebrochen: {exc}", "err")
+            QMessageBox.critical(self, "Aktion nicht möglich", str(exc))
+            return None
+
+    wrapper.__name__ = method.__name__
+    return wrapper
 
 
 class RescueView(QWidget):
@@ -42,7 +57,30 @@ class RescueView(QWidget):
         self.engine = engine
         self._worker: CallableWorker | None = None
         self._job_worker: JobExecutionWorker | None = None
+        self._dry_run_forced = False
         self._build_ui()
+
+    def set_dry_run_mode(self, enabled: bool) -> None:
+        self._dry_run_forced = enabled
+
+    def _request_approval(self, plan) -> str | None:
+        """Safety Gate dialog; in Testmodus only the plan is shown and nothing is executed."""
+        gate = self.engine.safety_gate
+        if self._dry_run_forced:
+            gate.reject(plan.plan_id)
+            self.log_message.emit(f"Testmodus: '{plan.title}' nur simuliert, nichts ausgeführt.", "test")
+            QMessageBox.information(
+                self,
+                "Testmodus aktiv",
+                f"{plan.title}\n\nGeplante Befehle (nicht ausgeführt):\n" + "\n".join(plan.commands_preview),
+            )
+            return None
+        if write_job_running():
+            gate.reject(plan.plan_id)
+            QMessageBox.warning(self, "Job aktiv", "Es läuft bereits eine schreibende Aufgabe. Bitte warten.")
+            return None
+        dlg = SafetyGateDialog(gate, plan, parent=self)
+        return dlg.approval_token if dlg.exec() else None
 
     def set_tab(self, index: int) -> None:
         """Select sub-tool: 0=Health, 1=Boot Repair, 2=Password Reset, 3=Secure Wipe."""
@@ -264,6 +302,7 @@ class RescueView(QWidget):
         self.lbl_boot_info.setText("\n".join(lines))
         self.log_message.emit("Boot-Umgebung erfolgreich analysiert.", "ok")
 
+    @_guarded
     def _run_boot_repair(self) -> None:
         root_part = self.br_root.text().strip()
         disk = self.br_disk.text().strip()
@@ -276,15 +315,15 @@ class RescueView(QWidget):
             mode=self.br_mode.currentText(),
             efi_partition=self.br_efi.text().strip() or None,
         )
-        dlg = SafetyGateDialog(self.engine.safety_gate, plan, parent=self)
-        if dlg.exec() and dlg.approval_token:
-            token = dlg.approval_token
+        token = self._request_approval(plan)
+        if token:
             self.lbl_boot_info.setText("Führe Bootloader-Reparatur im Hintergrund aus…")
             self.log_message.emit(f"Starte Bootloader-Reparatur ({plan.plan_id})…", "ok")
             self._worker = CallableWorker(
                 self.engine.rescue.execute_repair_bootloader,
                 plan.plan_id,
                 token,
+                write_job=True,
             )
             self._worker.finished_ok.connect(
                 lambda res: (
@@ -352,6 +391,7 @@ class RescueView(QWidget):
         layout.addWidget(card)
         return tab
 
+    @_guarded
     def _list_win_users(self) -> None:
         mp = self.pw_mount.text().strip()
         if not mp:
@@ -364,6 +404,7 @@ class RescueView(QWidget):
             "Gefundene Benutzer:\n" + ("\n".join(users) if users else "Keine Benutzer gefunden."),
         )
 
+    @_guarded
     def _run_password_reset(self) -> None:
         os_type = self.pw_os.currentData()
         mp = self.pw_mount.text().strip()
@@ -372,9 +413,8 @@ class RescueView(QWidget):
             QMessageBox.warning(self, "Eingabe fehlt", "Bitte Mountpoint und Benutzername angeben.")
             return
         plan = self.engine.rescue.plan_password_reset(os_type=os_type, mountpoint=mp, username=user)
-        dlg = SafetyGateDialog(self.engine.safety_gate, plan, parent=self)
-        if dlg.exec() and dlg.approval_token:
-            token = dlg.approval_token
+        token = self._request_approval(plan)
+        if token:
             new_pw = self.pw_new.text() if os_type == "linux" else None
             self.log_message.emit(f"Starte Passwort-Reset ({os_type}, Benutzer '{user}')…", "warn")
             self._worker = CallableWorker(
@@ -382,6 +422,7 @@ class RescueView(QWidget):
                 plan.plan_id,
                 token,
                 new_linux_password=new_pw,
+                write_job=True,
             )
             self._worker.finished_ok.connect(
                 lambda res: (
@@ -443,6 +484,7 @@ class RescueView(QWidget):
         layout.addWidget(card)
         return tab
 
+    @_guarded
     def _run_secure_wipe(self) -> None:
         dev = self.wipe_dev.text().strip()
         if not dev:
@@ -453,9 +495,8 @@ class RescueView(QWidget):
             method=self.wipe_method.currentText(),
             verify=self.wipe_verify.currentText(),
         )
-        dlg = SafetyGateDialog(self.engine.safety_gate, plan, parent=self)
-        if dlg.exec() and dlg.approval_token:
-            token = dlg.approval_token
+        token = self._request_approval(plan)
+        if token:
             self.log_message.emit(f"Starte nwipe auf {dev} ({plan.plan_id})…", "warn")
             self._job_worker = JobExecutionWorker(
                 lambda **kw: self.engine.rescue.execute_secure_wipe(
@@ -466,6 +507,13 @@ class RescueView(QWidget):
                 lambda res: (
                     self.log_message.emit(res.summary, "ok" if res.success else "err"),
                     QMessageBox.information(self, "nwipe abgeschlossen", res.summary),
+                )
+            )
+            self._job_worker.log_line.connect(lambda line: self.log_message.emit(line, "info"))
+            self._job_worker.failed.connect(
+                lambda err: (
+                    self.log_message.emit(f"nwipe Fehler: {err.splitlines()[0]}", "err"),
+                    QMessageBox.critical(self, "nwipe Fehler", err.splitlines()[0]),
                 )
             )
             self._job_worker.start()

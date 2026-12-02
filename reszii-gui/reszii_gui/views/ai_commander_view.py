@@ -25,7 +25,7 @@ from reszii_core import ActionPlan
 from ..safety_dialog import SafetyGateDialog
 from ..theme import COLORS
 from ..widgets import BentoCard, PageHeader, StatusPill
-from ..workers import CallableWorker, JobExecutionWorker
+from ..workers import CallableWorker, JobExecutionWorker, write_job_running
 
 
 class SafetyApprovalCard(QFrame):
@@ -34,10 +34,11 @@ class SafetyApprovalCard(QFrame):
     approved_and_done = Signal(str, object)  # (plan_id, JobResult)
     rejected = Signal(str)
 
-    def __init__(self, agent: RescueAgent, plan: ActionPlan, parent=None) -> None:
+    def __init__(self, agent: RescueAgent, plan: ActionPlan, parent=None, *, is_dry_run=lambda: False) -> None:
         super().__init__(parent)
         self.agent = agent
         self.plan = plan
+        self._is_dry_run = is_dry_run
         self._worker: JobExecutionWorker | None = None
         self.setObjectName("SafetyCard")
         self.setProperty("destructive", "true" if plan.destructive else "false")
@@ -58,16 +59,19 @@ class SafetyApprovalCard(QFrame):
         layout.addWidget(header)
 
         title = QLabel(self.plan.title)
+        title.setTextFormat(Qt.TextFormat.PlainText)
         title.setObjectName("CardTitle")
         layout.addWidget(title)
 
         desc = QLabel(self.plan.description)
+        desc.setTextFormat(Qt.TextFormat.PlainText)
         desc.setWordWrap(True)
         desc.setObjectName("PageLead")
         layout.addWidget(desc)
 
         if self.plan.commands_preview:
             cmd_lbl = QLabel("$ " + " && ".join(self.plan.commands_preview))
+            cmd_lbl.setTextFormat(Qt.TextFormat.PlainText)
             cmd_lbl.setWordWrap(True)
             cmd_lbl.setStyleSheet(
                 f"font-family: 'JetBrains Mono', monospace; font-size: 11.5px; color: {COLORS['cyan']}; "
@@ -79,6 +83,8 @@ class SafetyApprovalCard(QFrame):
         self.status_lbl = QLabel(
             "Pre-Flight: BESTANDEN" if self.plan.preflight.passed else "Pre-Flight: FEHLGESCHLAGEN"
         )
+        self.status_lbl.setTextFormat(Qt.TextFormat.PlainText)
+        self.status_lbl.setWordWrap(True)
         self.status_lbl.setStyleSheet(
             f"font-family: 'JetBrains Mono', monospace; font-size: 11px; color: {pf_col};"
         )
@@ -101,7 +107,13 @@ class SafetyApprovalCard(QFrame):
         layout.addLayout(btn_row)
 
     def _on_open_gate(self) -> None:
-        dlg = SafetyGateDialog(self.agent.engine.safety_gate, self.plan, parent=self)
+        if self._is_dry_run():
+            self.status_lbl.setText("Testmodus aktiv: Plan wird nur angezeigt, nicht ausgeführt.")
+            return
+        if write_job_running():
+            self.status_lbl.setText("Es läuft bereits eine schreibende Aufgabe - bitte warten.")
+            return
+        dlg = SafetyGateDialog(self.agent.engine.safety_gate, self.plan, parent=self, reject_on_close=False)
         if dlg.exec() and dlg.approval_token:
             token = dlg.approval_token
             secret_pw: str | None = None
@@ -142,11 +154,22 @@ class SafetyApprovalCard(QFrame):
                 lambda ev: self.status_lbl.setText(f"Fortschritt: {ev.percent:.1f}% ({ev.message})")
             )
             self._worker.finished_job.connect(self._on_finished)
-            self._worker.failed.connect(lambda err: self.status_lbl.setText(f"Fehler: {err.splitlines()[0]}"))
+            self._worker.failed.connect(self._on_failed)
             self._worker.start()
+
+    def _on_failed(self, err: str) -> None:
+        first = err.splitlines()[0]
+        self.status_lbl.setText(f"Fehler: {first}")
+        self.agent.record_plan_outcome(self.plan, f"Ausführung fehlgeschlagen: {first}")
 
     def _on_finished(self, res) -> None:
         self.status_lbl.setText(f"{'Erfolgreich' if res.success else 'Fehlgeschlagen'}: {res.summary}")
+        # The model only saw the plan: tell it what really happened so the next answer is not a guess.
+        self.agent.record_plan_outcome(
+            self.plan,
+            f"vom Benutzer freigegeben und ausgeführt - {'Erfolg' if res.success else 'FEHLGESCHLAGEN'}: {res.summary}"
+            + (f" ({res.error_message})" if res.error_message else ""),
+        )
         self.approved_and_done.emit(self.plan.plan_id, res)
 
     def _on_reject(self) -> None:
@@ -154,6 +177,7 @@ class SafetyApprovalCard(QFrame):
         self.btn_approve.setEnabled(False)
         self.btn_reject.setEnabled(False)
         self.status_lbl.setText("Vom Benutzer abgelehnt.")
+        self.agent.record_plan_outcome(self.plan, "vom Benutzer abgelehnt, nichts wurde ausgeführt.")
         self.rejected.emit(self.plan.plan_id)
 
 
@@ -182,7 +206,11 @@ class AICommanderView(QWidget):
         super().__init__(parent)
         self.agent = agent
         self._chat_worker: CallableWorker | None = None
+        self._dry_run_forced = False
         self._build_ui()
+
+    def set_dry_run_mode(self, enabled: bool) -> None:
+        self._dry_run_forced = enabled
 
     def _build_ui(self) -> None:
         root = QVBoxLayout(self)
@@ -313,6 +341,10 @@ class AICommanderView(QWidget):
         self.transcript.append(html)
 
     def _reset_chat(self) -> None:
+        if (self._chat_worker and self._chat_worker.isRunning()) or write_job_running():
+            # The running turn/job still writes into the history that would be replaced.
+            QMessageBox.information(self, "Bitte warten", "Es läuft noch eine Anfrage oder ein Job.")
+            return
         self.agent.reset_conversation()
         self._clear_cards()
         self._render_welcome()
@@ -370,7 +402,7 @@ class AICommanderView(QWidget):
         if turn.pending_plans:
             self.cards_scroll.setVisible(True)
             for plan in turn.pending_plans:
-                card = SafetyApprovalCard(self.agent, plan, parent=self)
+                card = SafetyApprovalCard(self.agent, plan, parent=self, is_dry_run=lambda: self._dry_run_forced)
                 card.approved_and_done.connect(
                     lambda pid, res: (
                         self._append_html(

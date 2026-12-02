@@ -16,6 +16,7 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QMainWindow,
+    QMessageBox,
     QProgressBar,
     QPushButton,
     QScrollArea,
@@ -47,6 +48,7 @@ from .widgets import (
     ResourceTelemetryCard,
     StatusPill,
 )
+from .workers import stop_all_workers, write_job_running
 
 APP_VERSION = "1.0.0"
 
@@ -523,6 +525,8 @@ class MainWindow(QMainWindow):
         self.pill_dryrun.setVisible(checked)
         self.dashboard_view.set_dry_run_mode(checked)
         self.backup_view.set_dry_run_mode(checked)
+        self.rescue_view.set_dry_run_mode(checked)
+        self.ai_view.set_dry_run_mode(checked)
         if checked:
             self.console.log(
                 "Testmodus (Dry-Run) aktiviert — Schreibzugriffe werden nur simuliert.",
@@ -666,6 +670,22 @@ class MainWindow(QMainWindow):
         dlg.exec()
 
     def closeEvent(self, event) -> None:
+        if write_job_running():
+            answer = QMessageBox.warning(
+                self,
+                "Aufgabe läuft noch",
+                "Es läuft noch ein Backup-, Restore- oder Reparatur-Job.\n"
+                "Beim Beenden wird er abgebrochen - ein halb geschriebenes Ziel ist dann unbrauchbar.\n\n"
+                "ResZii Studio trotzdem beenden?",
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                QMessageBox.StandardButton.No,
+            )
+            if answer != QMessageBox.StandardButton.Yes:
+                event.ignore()
+                return
         self._telemetry_timer.stop()
+        stop_all_workers()
         self.terminal_view.stop_shell()
+        # Loop devices and temp images of the Image-Explorer must not outlive the application
+        self.engine.image_explorer.close_all()
         super().closeEvent(event)
