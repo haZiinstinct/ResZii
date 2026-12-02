@@ -33,7 +33,7 @@ if [ -d /opt/aicilla-src ]; then
     rm -rf /opt/aicilla-src
 fi
 
-for bin_name in reszii-studio reszii-cli reszii-login reszii-mcp aicilla-studio aicilla-cli aicilla-login aicilla-mcp; do
+for bin_name in reszii-studio reszii-cli reszii-login reszii-mcp reszii-help aicilla-studio aicilla-cli aicilla-login aicilla-mcp; do
     if [ -x "/opt/aicilla-venv/bin/${bin_name}" ]; then
         ln -sf "/opt/aicilla-venv/bin/${bin_name}" "/usr/local/bin/${bin_name}"
     fi

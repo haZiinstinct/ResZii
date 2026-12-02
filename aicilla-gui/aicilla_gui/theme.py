@@ -331,6 +331,12 @@ QFrame[pill="green"] {{
     border-radius: 12px;
 }}
 
+QFrame[pill="red"] {{
+    background-color: {c["red_subtle"]};
+    border: 1px solid {c["red_border"]};
+    border-radius: 12px;
+}}
+
 /* ---- Sidebar Navigation Buttons ----------------------------------------- */
 QPushButton[nav="true"] {{
     text-align: left;

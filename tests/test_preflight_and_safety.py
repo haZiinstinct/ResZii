@@ -100,10 +100,14 @@ def test_preflight_block_clone_safety_rules() -> None:
     topo = _sample_topology()
     pf = PreFlightChecker(_DummyExecutor())
 
-    # 1. Source == Target must fail
+    # 1. Source == Target (or parent/child partition collision) must fail
     r_same = pf.check_block_job(mode="clone", source_device="/dev/sda", target_device="/dev/sda", topology=topo)
     assert r_same.passed is False
     assert any(i.code == "SOURCE_EQUALS_TARGET" for i in r_same.errors)
+
+    r_parent_child = pf.check_block_job(mode="clone", source_device="/dev/sda", target_device="/dev/sda1", topology=topo)
+    assert r_parent_child.passed is False
+    assert any(i.code == "SOURCE_EQUALS_TARGET" for i in r_parent_child.errors)
 
     # 2. Target smaller than source must fail
     r_small = pf.check_block_job(mode="clone", source_device="/dev/sda", target_device="/dev/sdb", topology=topo)
@@ -115,6 +119,40 @@ def test_preflight_block_clone_safety_rules() -> None:
     assert r_ok.passed is True
     assert r_ok.read_only_recommended is True
     assert any(i.code == "SOURCE_PARTITIONS_MOUNTED_RW" for i in r_ok.warnings)
+
+
+def test_preflight_blocks_image_on_source_disk_and_live_boot_usb(tmp_path: Path, monkeypatch) -> None:
+    topo = _sample_topology()
+
+    class _MountExecutor(CommandExecutor):
+        def run(self, cmd, **kwargs) -> CommandResult:
+            cmd_list = [str(c) for c in cmd]
+            if cmd_list[:3] == ["findmnt", "-no", "SOURCE,TARGET,OPTIONS"]:
+                target = cmd_list[-1]
+                if target == "/run/live/medium":
+                    return CommandResult(cmd_list, 0, "/dev/sdc1 /run/live/medium ro,relatime\n", "", 0.01)
+                return CommandResult(cmd_list, 0, "/dev/sda1 /mnt/src rw,relatime\n", "", 0.01)
+            return CommandResult(cmd_list, 1, "", "", 0.01)
+
+    pf = PreFlightChecker(_MountExecutor())
+
+    # Saving disk image of /dev/sda onto a directory located on /dev/sda1 must fail!
+    nonexistent_sub = tmp_path / "new_image_folder"
+    r_self_img = pf.check_block_job(
+        mode="savedisk",
+        source_device="/dev/sda",
+        image_dir=str(nonexistent_sub),
+        estimated_required_bytes=1024,
+        topology=topo,
+    )
+    assert r_self_img.passed is False
+    assert any(i.code == "IMAGE_TARGET_ON_SOURCE_DISK" for i in r_self_img.errors)
+
+    # Restoring/cloning onto the active Live-OS USB stick (/dev/sdc) must be blocked!
+    monkeypatch.setattr("aicilla_core.preflight.os.path.isdir", lambda p: p == "/run/live/medium")
+    r_live = pf.check_block_job(mode="clone", source_device="/dev/sda", target_device="/dev/sdc", topology=topo)
+    assert r_live.passed is False
+    assert any(i.code == "TARGET_IS_LIVE_BOOT_MEDIUM" for i in r_live.errors)
 
 
 def test_safety_gate_single_use_and_forgery_protection() -> None:

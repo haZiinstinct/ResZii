@@ -33,6 +33,7 @@ from .login_dialog import LoginDialog
 from .theme import COLORS
 from .views.ai_commander_view import AICommanderView
 from .views.backup_sync_view import BackupSyncView
+from .views.command_library_view import CommandLibraryView
 from .views.dashboard_view import DashboardView
 from .views.rescue_view import RescueView
 from .views.terminal_view import TerminalView
@@ -99,7 +100,10 @@ class MainWindow(QMainWindow):
         ),
         (
             "// WERKZEUG",
-            (("terminal", "Terminal", "terminal"),),
+            (
+                ("library", "Befehls-Bibliothek", "book"),
+                ("terminal", "Terminal", "terminal"),
+            ),
         ),
     )
 
@@ -310,6 +314,7 @@ class MainWindow(QMainWindow):
         self.backup_view = BackupSyncView(self.engine, parent=self)
         self.ai_view = AICommanderView(self.agent, parent=self)
         self.rescue_view = RescueView(self.engine, parent=self)
+        self.library_view = CommandLibraryView(parent=self)
         self.terminal_view = TerminalView(parent=self)
 
         self.stack.addWidget(self.dashboard_view)  # 0
@@ -317,6 +322,7 @@ class MainWindow(QMainWindow):
         self.stack.addWidget(self.ai_view)         # 2
         self.stack.addWidget(self.rescue_view)     # 3
         self.stack.addWidget(self.terminal_view)   # 4
+        self.stack.addWidget(self.library_view)    # 5
 
         self.console = CollapsibleConsole(parent=self)
         self.console.toggled.connect(self._on_console_toggled)
@@ -333,6 +339,10 @@ class MainWindow(QMainWindow):
         self.ai_view.log_message.connect(self.console.log)
 
         self.rescue_view.log_message.connect(self.console.log)
+
+        self.library_view.send_to_terminal.connect(self._prefill_terminal_command)
+        self.library_view.log_message.connect(self.console.log)
+        self.terminal_view.open_library_requested.connect(lambda: self.navigate("library"))
 
         self.splitter.addWidget(self.stack)
         self.splitter.addWidget(self.console)
@@ -478,6 +488,10 @@ class MainWindow(QMainWindow):
         if key == "health":
             self.rescue_view.scan_all_health()
 
+    def _prefill_terminal_command(self, cmd: str) -> None:
+        self.navigate("terminal")
+        self.terminal_view.prefill_command(cmd)
+
     def navigate(self, key: str) -> None:
         """Navigate to a named workspace and sync sidebar active styling + icon tint."""
         self._active_nav_key = key
@@ -497,6 +511,8 @@ class MainWindow(QMainWindow):
         elif key == "rescue":
             self.rescue_view.set_tab(1)
             self.stack.setCurrentWidget(self.rescue_view)
+        elif key == "library":
+            self.stack.setCurrentWidget(self.library_view)
         elif key == "terminal":
             self.stack.setCurrentWidget(self.terminal_view)
 
@@ -521,6 +537,7 @@ class MainWindow(QMainWindow):
             2: "ai",
             3: "rescue",
             4: "terminal",
+            5: "library",
         }
         self.navigate(index_map.get(index, "dashboard"))
 
@@ -563,6 +580,7 @@ class MainWindow(QMainWindow):
             PaletteEntry("Ein-Klick-Boot-Reparatur (GRUB/EFI)", "RETTUNG", "grub uefi bios bootloader", lambda: (self.navigate("rescue"), self.rescue_view.set_tab(1))),
             PaletteEntry("Windows / Linux Passwort-Reset", "RETTUNG", "chntpw sam passwd", lambda: (self.navigate("rescue"), self.rescue_view.set_tab(2))),
             PaletteEntry("Sicheres Löschen (nwipe)", "RETTUNG", "wipe erase dodshort", lambda: (self.navigate("rescue"), self.rescue_view.set_tab(3))),
+            PaletteEntry("Befehls-Bibliothek (Cheat-Sheet & Erklärungen)", "WERKZEUG", "hilfe befehle cheatsheet rsync ddrescue smart restore", lambda: self.navigate("library")),
             PaletteEntry("Integriertes Rescue-Terminal", "WERKZEUG", "bash shell clonezilla cli", lambda: self.navigate("terminal")),
             PaletteEntry("KI-Provider / Login öffnen", "EINSTELLUNGEN", "anthropic claude api key oauth ollama", self.open_login_dialog),
             PaletteEntry("Testmodus (Dry-Run) umschalten", "SICHERHEIT", "dry-run simulation test", self.toggle_dryrun.toggle),

@@ -1,19 +1,36 @@
-# AI-Cilla (V1)
+# ResZii (V1.0.0)
 
-Schlankes, extrem zuverlässiges Linux-Live-Rettungs-, Backup- und Klon-System mit UEFI (inkl. Secure Boot) & Legacy-BIOS Boot, wählbarem `toram`-Betrieb, LightDM Multi-Session-Login, `rsync`-Snapshot-Engine, 100 % Clonezilla-Kompatibilität und optionaler modularer KI-Steuerung (primär Anthropic Claude).
+> `// code: haZii.org` · Teil der haZii-Toolfamilie (`WinZii` · `DoZii` · `VoZii` · **`ResZii`**)
 
-Siehe [ARCHITECTURE.md](ARCHITECTURE.md) für die vollständige Referenzanalyse (Rescuezilla) und Systemarchitektur.
+Schlankes, bombensicheres Debian-Bookworm-Live-Rettungs-, Backup- und Klon-System (x86_64) mit UEFI (inkl. Secure Boot) & Legacy-BIOS Boot, Ventoy-Support, `toram`-Betrieb, **nativer Claude Code CLI**, Windows-ähnlichem dunklen Desktop mit Chromium + Claude Web-App, haZii-Dotfiles-Terminal (Catppuccin Mocha + Starship + Nerd Font), integrierter **Befehls-Bibliothek** sowie **ResZii Studio** (Qt6).
+
+Siehe [ARCHITECTURE.md](ARCHITECTURE.md) für die vollständige Systemarchitektur.
+
+---
+
+## Highlights & Sicherheitsarchitektur
+
+- **Nativer Claude Code CLI (`claude` / `cc`)**: Direkt ohne Node.js-Overhead installiert, inkl. vorverdrahtetem `reszii-mcp` Server, Rescue-`CLAUDE.md` und Catppuccin-Statusline.
+- **Dunkler Windows-Desktop**: `pcmanfm` Desktop & Datei-Explorer, untere Taskleiste (`lxpanel`), Chromium Browser, Claude Web-App (`--app=https://claude.ai`), GParted, Catppuccin-Terminal & eigenes ResZii-Wallpaper.
+- **Gehärtete Backup- & Restore-Engine**:
+  - **rsync**: Automatischer Schutz für FAT32/exFAT (`--modify-window=2 --no-perms --no-links`, kein defektes `--link-dest`) und NTFS/SMB (`--modify-window=1`), Pflicht-Dry-Run, Resume abgebrochener `.inprogress`-Snapshots, `os.sync()` nach Abschluss.
+  - **Clonezilla / Partclone**: 100 % `ocs-sr`-kompatibel, automatische Verifikation nach Backup (`verify_after_save=True`), **keine ungeprüften Restores** (`-scr` deaktiviert, Pre-Flight prüft Image-Vollständigkeit vor dem Überschreiben), schreibgeschützter **Image-Explorer** (inkl. NTFS-Hibernation-Fallback) und `os.sync()`.
+  - **Pre-Flight & SafetyGate**: Blockiert Parent/Child-Kollisionen (`/dev/sda` vs. `/dev/sda1`), das Schreiben eines Images auf die Quelldisk selbst sowie destruktive Zugriffe auf das aktive Live-USB-Medium (außer im `toram`-Modus).
+  - **Systemrettung**: UEFI-GRUB-Reparatur mit `/sys/firmware/efi/efivars` Bind-Mount, automatisches `SAM.reszii.bak`-Backup vor Windows-Passwort-Reset und Schutz vor Read-Only-Fast-Startup-Mounts.
+- **Integrierte Befehls-Bibliothek**:
+  - In **ResZii Studio** (`Befehls-Bibliothek` oder `Strg+K`) mit Volltextsuche, Kategoriefiltern, Risiko-Badges, Parameter-Erklärungen sowie *Kopieren* und *Sicher ins Terminal übernehmen* (ohne Auto-Ausführung).
+  - Im Terminal jederzeit über `reszii-help [suchwort]` (oder kurz `hilfe`, `befehle`, `cheatsheet`).
 
 ---
 
 ## Modulübersicht
 
-- `aicilla-core/`: Zentrale, UI-unabhängige Python-Engine (`RsyncEngine`, `ClonezillaEngine` inkl. `ocs-sr`/`partclone`/Image-Explorer, `StorageInspector`, `HealthInspector`, `BootInspector`, `PreFlightChecker`, `SafetyGate`, `MountManager`, `RescueToolkit`).
-- `aicilla-auth/`: Optionale Anmeldung & verschlüsselter Credential-Store (`Fernet`), LUKS-Persistenz-Erkennung, Anthropic API-Key & Claude PKCE OAuth-Flow, `aicilla-login`.
-- `aicilla-llm/`: Abstraktes `LLMProvider`-Interface mit `AnthropicProvider`, `OpenAICompatibleProvider` (OpenAI, OpenRouter, Custom) und lokalem `OllamaProvider`.
-- `aicilla-agent/`: MCP-kompatible Tool-Registry (Read-Only automatisch, Write/Action strikt über `SafetyGate`), `RescueAgent`, stdio MCP-Server (`aicilla-mcp`) und Terminal-CLI (`aicilla-cli`).
-- `aicilla-gui/`: **AI-Cilla Studio** in Python 3 + PySide6 (Qt6) mit Backup-&-Sync-Assistent, AI Rescue Commander, Systemrettung & Health-Dashboard sowie eingebettetem Terminal (`aicilla-studio`).
-- `iso-build/`: Reproduzierbare Debian `live-build`-Konfiguration (GRUB2/ISOLINUX, Ventoy `loopback.cfg`, LightDM Multi-Session, `zram-tools`, `aicilla-toram-unmount.service`, LUKS-Persistenz).
+- `aicilla-core/`: UI-unabhängige Python-Engine (`RsyncEngine`, `ClonezillaEngine` inkl. `ocs-sr`/`partclone`/Image-Explorer, `StorageInspector`, `HealthInspector`, `BootInspector`, `PreFlightChecker`, `SafetyGate`, `MountManager`, `RescueToolkit`, `command_library` / `reszii-help`).
+- `aicilla-auth/`: Optionale Anmeldung & verschlüsselter Credential-Store (`Fernet`), LUKS-Persistenz-Erkennung, Anthropic API-Key & Claude PKCE OAuth-Flow (`reszii-login`).
+- `aicilla-llm/`: Abstraktes `LLMProvider`-Interface mit `AnthropicProvider`, `OpenAICompatibleProvider` und lokalem `OllamaProvider`.
+- `aicilla-agent/`: MCP-Tool-Registry (Read-Only automatisch, Write/Action strikt über `SafetyGate`), `RescueAgent`, stdio MCP-Server (`reszii-mcp`) und Terminal-CLI (`reszii-cli`).
+- `aicilla-gui/`: **ResZii Studio** in Python 3 + PySide6 (Qt6) im einheitlichen haZii-Designsystem (`reszii-studio`).
+- `iso-build/`: Reproduzierbare Debian-`live-build`-Konfiguration (GRUB2/ISOLINUX, Ventoy `loopback.cfg`, LightDM Multi-Session, `zram-tools`, `aicilla-toram-unmount.service`, LUKS-Persistenz, QEMU-E2E-Testsuite).
 
 ---
 
@@ -25,6 +42,7 @@ pip install -e ./aicilla-core -e ./aicilla-auth -e ./aicilla-llm -e ./aicilla-ag
 pip install -e ./aicilla-gui
 
 pytest -v
+ruff check .
 ```
 
 ## ISO bauen & in QEMU testen
@@ -44,5 +62,5 @@ sudo ./build.sh
 ## Boot-Modi & LightDM-Sessions
 
 - **Boot-Menü**: `Standard`, `To RAM (toram – Stick abziehbar)`, `Persistence (LUKS)`, `Safe Graphics (nomodeset)`.
-- **LightDM-Sessions**: `AI-Cilla Desktop (Standard)`, `Clonezilla Native (sudo clonezilla)`, `AI-Cilla Rescue Shell (root + tmux + aicilla-cli + SSH)`.
+- **LightDM-Sessions**: `ResZii Desktop (Standard)`, `Clonezilla Native (sudo clonezilla)`, `ResZii Rescue Shell (Claude CLI + tmux + SSH)`.
 - **100 % Offline-fähig**: Login und KI-Provider sind vollständig optional und jederzeit überspringbar.

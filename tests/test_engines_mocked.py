@@ -153,12 +153,43 @@ def test_clonezilla_engine_ocs_sr_and_verify(tmp_path: Path) -> None:
     assert plan.preflight.passed is True
     assert "ocs-sr" in plan.commands_preview[0]
     assert "-or" in plan.commands_preview[0]
+    assert "-batch" in plan.commands_preview[0]
     assert "-z9p" in plan.commands_preview[0]
+    assert "-scs" not in plan.commands_preview[0]  # verify_after_save=True by default
     assert "savedisk" in plan.commands_preview[0]
 
     tok = engine.safety_gate.approve(plan.plan_id, approved_by="test")
     res = engine.clonezilla.execute_plan(plan.plan_id, tok)
     assert res.success is True
+
+    # Restore Pre-Flight must reject missing image and never pass -scr
+    cfg_missing_restore = ClonezillaJobConfig(
+        mode="restoredisk",
+        source="does-not-exist",
+        target="/dev/sdb",
+        image_repo_dir=str(tmp_path),
+    )
+    plan_missing = engine.clonezilla.plan_job(cfg_missing_restore)
+    assert plan_missing.preflight.passed is False
+    assert any(i.code == "RESTORE_IMAGE_NOT_FOUND" for i in plan_missing.preflight.errors)
+    assert "-scr" not in plan_missing.commands_preview[0]
+    assert "-batch" in plan_missing.commands_preview[0]
+
+    # Restore Pre-Flight must reject incomplete image with missing partition stream
+    incomplete_img = tmp_path / "broken-img"
+    incomplete_img.mkdir()
+    (incomplete_img / "disk").write_text("sda\n", encoding="utf-8")
+    (incomplete_img / "parts").write_text("sda1 sda2\n", encoding="utf-8")
+    (incomplete_img / "sda1.vfat-ptcl-img.zst.aa").write_bytes(b"OK")
+    cfg_inc_restore = ClonezillaJobConfig(
+        mode="restoredisk",
+        source="broken-img",
+        target="/dev/sdb",
+        image_repo_dir=str(tmp_path),
+    )
+    plan_inc = engine.clonezilla.plan_job(cfg_inc_restore)
+    assert plan_inc.preflight.passed is False
+    assert any(i.code == "RESTORE_IMAGE_INCOMPLETE" for i in plan_inc.preflight.errors)
 
     # Direct partclone savedisk maps `vfat` -> `partclone.fat` (never broken `partclone.vfat`)
     cfg_ptcl = ClonezillaJobConfig(
@@ -208,16 +239,38 @@ def test_rsync_auto_fallback_on_non_posix_destination(tmp_path: Path) -> None:
     src.mkdir()
     dst = tmp_path / "exfat_usb"
     dst.mkdir()
+    prev_snap = dst / "2026-12-01_10-00-00"
+    prev_snap.mkdir()
 
     cfg = RsyncJobConfig(source=str(src), destination=str(dst), incremental_snapshot=True)
     plan = engine.rsync.plan_backup(cfg, run_dry_run=True)
     assert plan.parameters["preserve_acls_xattrs"] is False
-    assert "-aHv" in plan.commands_preview[0]
+    assert plan.parameters["fat_safe_mode"] is True
+    assert plan.parameters["link_dest"] is None  # exFAT does not support hardlinks
+    assert "--modify-window=2" in plan.commands_preview[0]
+    assert "--no-perms" in plan.commands_preview[0]
+    assert "--no-links" in plan.commands_preview[0]
     assert "-aAXHv" not in plan.commands_preview[0]
-    assert any(w.code == "NON_POSIX_DEST_FS" for w in plan.preflight.warnings)
+    assert any(w.code == "NON_POSIX_DEST_FS" and "Hardlinks" in w.message for w in plan.preflight.warnings)
     # Dry-run targeted .inprogress subdir rather than snapshot root
     dry_cmd = plan.preflight.dry_run_summary["dry_run_command"]
     assert ".inprogress" in dry_cmd
+
+    # NTFS / SMB destination uses NTFS_SMB_SAFE_FLAGS (--modify-window=1 --no-perms)
+    class NtfsDestExecutor(FakeExecutor):
+        def run(self, cmd, **kwargs):
+            cmd_list = [str(c) for c in cmd]
+            if cmd_list[:3] == ["findmnt", "-no", "FSTYPE"]:
+                self.recorded.append(cmd_list)
+                return CommandResult(cmd_list, 0, "ntfs3\n", "", 0.01)
+            return super().run(cmd, **kwargs)
+
+    engine_ntfs = AiCillaEngine(executor=NtfsDestExecutor())
+    plan_ntfs = engine_ntfs.rsync.plan_backup(cfg, run_dry_run=True)
+    assert plan_ntfs.parameters["ntfs_smb_safe_mode"] is True
+    assert "--modify-window=1" in plan_ntfs.commands_preview[0]
+    assert "--no-perms" in plan_ntfs.commands_preview[0]
+    assert any(w.code == "NON_POSIX_DEST_FS" for w in plan_ntfs.preflight.warnings)
 
 
 def test_mount_manager_smb_hides_password_and_cleans_cred_file(tmp_path: Path) -> None:
@@ -273,3 +326,31 @@ def test_rescue_toolkit_boot_repair_and_ddrescue(tmp_path: Path) -> None:
     rec_res = engine.rescue.execute_recover_data(rec_plan.plan_id, tok2)
     assert rec_res.success is True
     assert len(rec_res.commands_executed) == 2
+
+    # Windows SAM password reset creates automatic .reszii.bak backup and blocks read-only mounts
+    win_mp = tmp_path / "win"
+    sam_file = win_mp / "Windows" / "System32" / "config" / "SAM"
+    sam_file.parent.mkdir(parents=True)
+    sam_file.write_bytes(b"REGF_MOCK_SAM")
+
+    pw_plan = engine.rescue.plan_password_reset(os_type="windows", mountpoint=str(win_mp), username="Admin")
+    assert pw_plan.preflight.passed is True
+    pw_tok = engine.safety_gate.approve(pw_plan.plan_id, approved_by="test")
+    pw_res = engine.rescue.execute_password_reset(pw_plan.plan_id, pw_tok)
+    assert pw_res.success is True
+    assert (sam_file.parent / "SAM.reszii.bak").read_bytes() == b"REGF_MOCK_SAM"
+
+    # Read-only Windows mount (Fast Startup / Hibernation) must abort safely
+    class RoWinExecutor(FakeExecutor):
+        def run(self, cmd, **kwargs):
+            cmd_list = [str(c) for c in cmd]
+            if cmd_list[:3] == ["findmnt", "-no", "SOURCE,TARGET,OPTIONS"]:
+                return CommandResult(cmd_list, 0, "/dev/sda2 /mnt/win ro,relatime\n", "", 0.01)
+            return super().run(cmd, **kwargs)
+
+    eng_ro = AiCillaEngine(executor=RoWinExecutor())
+    ro_plan = eng_ro.rescue.plan_password_reset(os_type="windows", mountpoint=str(win_mp), username="Admin")
+    ro_tok = eng_ro.safety_gate.approve(ro_plan.plan_id, approved_by="test")
+    ro_res = eng_ro.rescue.execute_password_reset(ro_plan.plan_id, ro_tok)
+    assert ro_res.success is False
+    assert "ro" in ro_res.summary.lower() or "schnellstart" in ro_res.error_message.lower()

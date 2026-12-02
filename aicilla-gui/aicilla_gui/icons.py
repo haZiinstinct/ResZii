@@ -110,6 +110,15 @@ def make_pixmap(name: str, color: str = "#94A3B8", size: int = 16) -> QPixmap:
         p.drawLine(QPointF(6.8, 8.0), QPointF(4.6, 9.8))
         p.drawLine(QPointF(8.3, 9.8), QPointF(11.4, 9.8))
 
+    elif name == "book":
+        # Open command library / handbook icon
+        p.drawRoundedRect(QRectF(2.4, 2.6, 5.4, 10.8), 1.0, 1.0)
+        p.drawRoundedRect(QRectF(8.2, 2.6, 5.4, 10.8), 1.0, 1.0)
+        p.drawLine(QPointF(3.8, 5.4), QPointF(6.4, 5.4))
+        p.drawLine(QPointF(3.8, 8.0), QPointF(6.4, 8.0))
+        p.drawLine(QPointF(9.6, 5.4), QPointF(12.2, 5.4))
+        p.drawLine(QPointF(9.6, 8.0), QPointF(12.2, 8.0))
+
     elif name == "search":
         # Magnifying glass (Ctrl+K)
         p.drawEllipse(QRectF(2.5, 2.5, 8.2, 8.2))

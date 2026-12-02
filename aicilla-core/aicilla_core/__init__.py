@@ -11,6 +11,13 @@ from .clonezilla_engine import (
     parse_clonezilla_image_dir,
     parse_partclone_progress_line,
 )
+from .command_library import (
+    CATEGORIES,
+    COMMAND_LIBRARY,
+    CommandEntry,
+    format_cli_library,
+    search_commands,
+)
 from .executor import CommandExecutor, CommandResult, c_locale_env, format_command
 from .health import HealthInspector, parse_dmesg_storage_errors, parse_smartctl_json
 from .models import (
@@ -69,6 +76,8 @@ class AiCillaEngine:
 
 
 __all__ = [
+    "CATEGORIES",
+    "COMMAND_LIBRARY",
     "ActionPlan",
     "AiCillaEngine",
     "BlockDevice",
@@ -78,6 +87,7 @@ __all__ = [
     "ClonezillaImageInfo",
     "ClonezillaJobConfig",
     "ClonezillaPartitionImage",
+    "CommandEntry",
     "CommandExecutor",
     "CommandResult",
     "DeviceFingerprint",
@@ -106,6 +116,7 @@ __all__ = [
     "StorageTopology",
     "c_locale_env",
     "format_bytes",
+    "format_cli_library",
     "format_command",
     "get_path_free_bytes",
     "is_remote_rsync_spec",
@@ -121,4 +132,5 @@ __all__ = [
     "parse_rsync_progress2",
     "parse_rsync_stats",
     "parse_smartctl_json",
+    "search_commands",
 ]

@@ -207,6 +207,7 @@ class StatusPill(QFrame):
             "cyan": COLORS["cyan"],
             "amber": COLORS["amber"],
             "green": COLORS["green"],
+            "red": COLORS["red_text"],
         }.get(variant, COLORS["text_dim"])
 
         self.label = QLabel(text)

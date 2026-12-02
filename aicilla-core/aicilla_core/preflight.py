@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import re
 import shutil
 from pathlib import Path
 
@@ -59,6 +60,37 @@ class PreFlightChecker:
         if required_bytes <= 0:
             return 0
         return max(int(required_bytes * self.DEFAULT_SAFETY_MARGIN_RATIO), self.MIN_SAFETY_MARGIN_BYTES)
+
+    @staticmethod
+    def _parent_disk_for(dev: str, topo: StorageTopology) -> str:
+        """Resolve a device or partition path (including btrfs /dev/sda1[/@]) to its physical parent disk."""
+        if not dev:
+            return ""
+        clean_dev = dev.split("[", 1)[0]
+        for blk in topo.devices:
+            if blk.device == clean_dev:
+                return blk.device
+            for part in blk.partitions:
+                if part.device == clean_dev:
+                    return part.parent_device or blk.device
+        # Fallback regex for /dev/nvme0n1p1, /dev/mmcblk0p1, /dev/sda1, /dev/vda1
+        m_p = re.match(r"^(/dev/(?:nvme\d+n\d+|mmcblk\d+|loop\d+))p\d+$", clean_dev)
+        if m_p:
+            return m_p.group(1)
+        m_s = re.match(r"^(/dev/(?:sd|vd|hd|xvd)[a-z]+)\d+$", clean_dev)
+        if m_s:
+            return m_s.group(1)
+        return clean_dev
+
+    def _detect_live_boot_disk(self, topo: StorageTopology) -> str:
+        """Detect physical disk backing the active Live-OS USB stick (empty if running in toram)."""
+        for live_mp in ("/run/live/medium", "/lib/live/mount/medium"):
+            if not os.path.isdir(live_mp):
+                continue
+            dev, _mp, _opts = self.storage.get_mount_options(live_mp)
+            if dev and dev.startswith("/dev/") and not dev.startswith("/dev/shm") and not dev.startswith("/dev/loop"):
+                return self._parent_disk_for(dev, topo)
+        return ""
 
     def check_rsync_job(
         self,
@@ -257,12 +289,37 @@ class PreFlightChecker:
         if target_device:
             if dst_fp:
                 dst_fps.append(dst_fp)
-                if source_device and target_device == source_device:
+                src_parent = self._parent_disk_for(source_device, topo) if source_device else ""
+                dst_parent = self._parent_disk_for(target_device, topo)
+                if source_device and (
+                    target_device == source_device
+                    or (
+                        src_parent
+                        and src_parent == dst_parent
+                        and (mode in {"clone", "savedisk", "restoredisk"} or source_device == src_parent or target_device == dst_parent)
+                    )
+                ):
                     issues.append(
                         PreFlightIssue(
                             severity=IssueSeverity.ERROR,
                             code="SOURCE_EQUALS_TARGET",
-                            message=f"Quell- und Zielgerät sind identisch ({source_device})!",
+                            message=(
+                                f"Quell- und Zielgerät kollidieren auf demselben physischen Datenträger "
+                                f"({source_device} / {target_device})!"
+                            ),
+                        )
+                    )
+                # Protect active Live-OS USB stick from accidental wipe/restore when NOT in toram mode
+                live_disk = self._detect_live_boot_disk(topo)
+                if live_disk and dst_parent == live_disk:
+                    issues.append(
+                        PreFlightIssue(
+                            severity=IssueSeverity.ERROR,
+                            code="TARGET_IS_LIVE_BOOT_MEDIUM",
+                            message=(
+                                f"Zielgerät {target_device} ist der aktive Live-USB-Bootstick ({live_disk})! "
+                                "Bitte im 'toram'-Modus starten oder ein anderes Ziel wählen."
+                            ),
                         )
                     )
                 if dst_fp.read_only:
@@ -305,10 +362,37 @@ class PreFlightChecker:
                     )
                 )
 
-        # Capacity check
+        # Capacity & same-disk self-imaging check
         available_bytes: int | None = None
         required_bytes = estimated_required_bytes
         if mode in {"savedisk", "saveparts"} and image_dir:
+            img_probe = Path(image_dir)
+            while not img_probe.exists() and img_probe.parent != img_probe:
+                img_probe = img_probe.parent
+            if img_probe.exists():
+                img_dev, img_mp, img_opts = self.storage.get_mount_options(str(img_probe))
+                if "ro" in img_opts:
+                    issues.append(
+                        PreFlightIssue(
+                            severity=IssueSeverity.ERROR,
+                            code="IMAGE_TARGET_READ_ONLY",
+                            message=f"Image-Zielverzeichnis '{image_dir}' ({img_dev} @ {img_mp}) ist nur lesbar (ro) gemountet.",
+                        )
+                    )
+                if source_device and img_dev:
+                    src_parent = self._parent_disk_for(source_device, topo)
+                    img_parent = self._parent_disk_for(img_dev, topo)
+                    if src_parent and (img_dev.split("[", 1)[0] == source_device or img_parent == src_parent):
+                        issues.append(
+                            PreFlightIssue(
+                                severity=IssueSeverity.ERROR,
+                                code="IMAGE_TARGET_ON_SOURCE_DISK",
+                                message=(
+                                    f"Das Image-Zielverzeichnis '{image_dir}' ({img_dev} @ {img_mp}) liegt auf demselben "
+                                    f"Datenträger wie die Quelle ({source_device})! Bitte ein externes Ziel wählen."
+                                ),
+                            )
+                        )
             available_bytes = get_path_free_bytes(image_dir)
             if required_bytes is None and src_fp:
                 required_bytes = src_fp.size_bytes

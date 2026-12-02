@@ -11,6 +11,9 @@ dependencies = [
     "pydantic>=2.5",
 ]
 
+[project.scripts]
+reszii-help = "aicilla_core.command_library:cli_main"
+
 [tool.setuptools.packages.find]
 where = ["."]
 include = ["aicilla_core*"]

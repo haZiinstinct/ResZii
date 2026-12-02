@@ -9,6 +9,7 @@ Du läufst direkt in **ResZii Live OS** (Debian Bookworm x86_64 Live-Rettungssys
 - **Diagnose & Hardware**: `lsblk -J`, `blkid`, `smartctl`, `nvme`, `hdparm`, `efibootmgr`, `os-prober`, `dmesg`, `dmidecode`.
 - **Partitionen & Dateisysteme**: `parted`, `gdisk`, `gparted`, `ntfs-3g`, `btrfs-progs`, `xfsprogs`, `e2fsprogs`, `lvm2`, `mdadm`, `cryptsetup`.
 - **Systemrettung**: `grub-install`, `chntpw` (Windows-Passwort-Reset), `nwipe` (sicheres Löschen), `cifs-utils`, `nfs-common`, `sshfs`, `wireguard-tools`, `openvpn`.
+- **Befehls-Bibliothek**: `reszii-help [suchwort]` (Aliase: `hilfe`, `befehle`, `cheatsheet`).
 
 ## Sicherheitsregeln für jede Systemrettung
 1. **Erst inspizieren, nie raten**: Prüfe Datenträger immer zuerst eindeutig mit `lsblk -o NAME,MODEL,SERIAL,SIZE,FSTYPE,UUID,MOUNTPOINT` und `blkid`.

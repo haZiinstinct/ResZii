@@ -125,7 +125,7 @@ echo ""
 fc-list | grep -iE "JetBrains|Inter" | head -n 8
 
 echo "--- [7/12] CORE RESCUE & DOTFILES BINARIES ---"
-for bin in claude starship chromium pcmanfm lxpanel openbox bat eza fzf zoxide rg clonezilla ocs-sr partclone.ext4 partclone.fat partclone.ntfs rsync rclone borg fsarchiver gparted parted sgdisk nwipe chntpw ddrescue testdisk smartctl nvme efibootmgr reszii-cli reszii-login reszii-studio reszii-mcp; do
+for bin in claude starship chromium pcmanfm lxpanel openbox bat eza fzf zoxide rg clonezilla ocs-sr partclone.ext4 partclone.fat partclone.ntfs rsync rclone borg fsarchiver gparted parted sgdisk nwipe chntpw ddrescue testdisk smartctl nvme efibootmgr reszii-cli reszii-login reszii-studio reszii-mcp reszii-help; do
     if command -v "$bin" >/dev/null 2>&1 || [ -x "/usr/sbin/$bin" ] || [ -x "/sbin/$bin" ]; then
         echo "OK: $bin"
     else
@@ -151,8 +151,9 @@ win.terminal_view.stop_shell()
 print('QT6_GUI_INSTANTIATION_OK')
 "
 
-echo "--- [9/12] LIVE RESZII-CLI INSPECT STORAGE ---"
+echo "--- [9/12] LIVE RESZII-CLI INSPECT STORAGE & RESZII-HELP ---"
 sudo reszii-cli inspect storage | head -n 40
+reszii-help rsync | head -n 14
 
 echo "--- [10/12] LIVE RSYNC INCREMENTAL SNAPSHOT TEST ---"
 mkdir -p /tmp/rs_src /tmp/rs_dst

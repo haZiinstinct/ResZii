@@ -323,20 +323,34 @@ class BackupSyncView(QWidget):
         repo_row.addWidget(btn_repo)
         form.addRow("Image-Repository:", repo_row)
 
-        opt_row = QHBoxLayout()
-        opt_row.setSpacing(14)
+        opt_col = QVBoxLayout()
+        opt_col.setContentsMargins(0, 2, 0, 2)
+        opt_col.setSpacing(6)
+
+        comp_row = QHBoxLayout()
+        comp_row.setSpacing(12)
         self.cz_comp = QComboBox()
         self.cz_comp.addItems(["zstd", "gzip", "xz", "uncompressed"])
         self.cz_comp.setMinimumWidth(130)
         self.cz_use_ocs = HaziiCheckBox("Natives ocs-sr verwenden")
         self.cz_use_ocs.setChecked(True)
+        comp_row.addWidget(QLabel("Kompression:"))
+        comp_row.addWidget(self.cz_comp)
+        comp_row.addWidget(self.cz_use_ocs)
+        comp_row.addStretch()
+        opt_col.addLayout(comp_row)
+
+        chk_row = QHBoxLayout()
+        chk_row.setSpacing(18)
+        self.cz_verify = HaziiCheckBox("Nach Backup verifizieren (chkimg)")
+        self.cz_verify.setChecked(True)
         self.cz_rescue = HaziiCheckBox("Rescue-Modus (defekte Sektoren überspringen)")
-        opt_row.addWidget(QLabel("Kompression:"))
-        opt_row.addWidget(self.cz_comp)
-        opt_row.addWidget(self.cz_use_ocs)
-        opt_row.addWidget(self.cz_rescue)
-        opt_row.addStretch()
-        form.addRow("Optionen:", opt_row)
+        chk_row.addWidget(self.cz_verify)
+        chk_row.addWidget(self.cz_rescue)
+        chk_row.addStretch()
+        opt_col.addLayout(chk_row)
+
+        form.addRow("Optionen:", opt_col)
         cz_card.body_layout.addLayout(form)
 
         btn_row = QHBoxLayout()
@@ -508,6 +522,7 @@ class BackupSyncView(QWidget):
             image_repo_dir=self.cz_repo.text().strip() or "/home/partimag",
             compression=self.cz_comp.currentText(),
             use_ocs_sr=self.cz_use_ocs.isChecked(),
+            verify_after_save=self.cz_verify.isChecked(),
             rescue_mode=self.cz_rescue.isChecked(),
         )
         plan = self.engine.clonezilla.plan_job(cfg)

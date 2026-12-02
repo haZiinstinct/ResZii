@@ -150,6 +150,8 @@ class RsyncJobConfig:
     verify_checksum: bool = False
     delete_extraneous: bool = False
     preserve_acls_xattrs: bool = True
+    fat_safe_mode: bool = False
+    ntfs_smb_safe_mode: bool = False
     excludes: list[str] = field(default_factory=list)
     bandwidth_limit_kbps: int | None = None
     extra_args: list[str] = field(default_factory=list)
@@ -161,9 +163,31 @@ class RsyncEngine:
 
     STANDARD_FLAGS: tuple[str, ...] = ("-aAXHv", "--info=progress2", "--partial", "--human-readable")
     PORTABLE_FLAGS: tuple[str, ...] = ("-aHv", "--info=progress2", "--partial", "--human-readable")
-    NON_POSIX_FSTYPES: frozenset[str] = frozenset(
-        {"vfat", "fat", "msdos", "exfat", "ntfs", "ntfs3", "fuseblk", "cifs", "smb3", "smbfs"}
+    FAT_SAFE_FLAGS: tuple[str, ...] = (
+        "-rv",
+        "--times",
+        "--modify-window=2",
+        "--no-perms",
+        "--no-owner",
+        "--no-group",
+        "--no-links",
+        "--info=progress2",
+        "--partial",
+        "--human-readable",
     )
+    NTFS_SMB_SAFE_FLAGS: tuple[str, ...] = (
+        "-rltHv",
+        "--modify-window=1",
+        "--no-perms",
+        "--no-owner",
+        "--no-group",
+        "--info=progress2",
+        "--partial",
+        "--human-readable",
+    )
+    FAT_FSTYPES: frozenset[str] = frozenset({"vfat", "fat", "msdos", "exfat"})
+    NTFS_SMB_FSTYPES: frozenset[str] = frozenset({"ntfs", "ntfs3", "fuseblk", "cifs", "smb3", "smbfs"})
+    NON_POSIX_FSTYPES: frozenset[str] = FAT_FSTYPES | NTFS_SMB_FSTYPES
 
     def __init__(
         self,
@@ -226,7 +250,14 @@ class RsyncEngine:
         target_dir_override: str | None = None,
         link_dest: str | None = None,
     ) -> list[str]:
-        flags = list(self.STANDARD_FLAGS if config.preserve_acls_xattrs else self.PORTABLE_FLAGS)
+        if config.fat_safe_mode:
+            flags = list(self.FAT_SAFE_FLAGS)
+        elif config.ntfs_smb_safe_mode:
+            flags = list(self.NTFS_SMB_SAFE_FLAGS)
+        elif config.preserve_acls_xattrs:
+            flags = list(self.STANDARD_FLAGS)
+        else:
+            flags = list(self.PORTABLE_FLAGS)
         if config.resume_partial:
             flags.append("--append-verify")
         if config.verify_checksum:
@@ -235,7 +266,7 @@ class RsyncEngine:
             flags.append("--delete")
         if config.bandwidth_limit_kbps:
             flags.append(f"--bwlimit={config.bandwidth_limit_kbps}")
-        if link_dest:
+        if link_dest and not config.fat_safe_mode:
             flags.append(f"--link-dest={link_dest}")
         for pattern in config.excludes:
             flags.extend(["--exclude", pattern])
@@ -293,10 +324,14 @@ class RsyncEngine:
         dry_summary: dict = {}
         required_bytes: int | None = None
 
-        # Auto-adapt ACL/xattr flags if target filesystem is non-POSIX (FAT32/exFAT/NTFS/SMB)
+        # Auto-adapt ACL/xattr/permission/symlink flags for FAT32/exFAT/NTFS/SMB destinations
         dest_fstype = self.detect_destination_fstype(config.destination)
+        is_fat_dest = dest_fstype in self.FAT_FSTYPES
+        is_ntfs_smb_dest = dest_fstype in self.NTFS_SMB_FSTYPES
         non_posix_fallback = bool(
-            config.preserve_acls_xattrs and dest_fstype in self.NON_POSIX_FSTYPES
+            (config.preserve_acls_xattrs and dest_fstype in self.NON_POSIX_FSTYPES)
+            or is_fat_dest
+            or is_ntfs_smb_dest
         )
         effective_cfg = (
             RsyncJobConfig(
@@ -307,6 +342,8 @@ class RsyncEngine:
                 verify_checksum=config.verify_checksum,
                 delete_extraneous=config.delete_extraneous,
                 preserve_acls_xattrs=False,
+                fat_safe_mode=is_fat_dest,
+                ntfs_smb_safe_mode=is_ntfs_smb_dest,
                 excludes=list(config.excludes),
                 bandwidth_limit_kbps=config.bandwidth_limit_kbps,
                 extra_args=list(config.extra_args),
@@ -318,10 +355,30 @@ class RsyncEngine:
 
         link_dest = (
             self.find_latest_snapshot(effective_cfg.destination)
-            if effective_cfg.incremental_snapshot
+            if (effective_cfg.incremental_snapshot and not is_fat_dest)
             else None
         )
-        snapshot_stamp = effective_cfg.snapshot_name or datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
+        # When resume_partial is active, reuse an existing unfinished .inprogress snapshot directory
+        resumed_stamp: str | None = None
+        if (
+            effective_cfg.incremental_snapshot
+            and effective_cfg.resume_partial
+            and not effective_cfg.snapshot_name
+            and not is_remote_rsync_spec(effective_cfg.destination)
+            and os.path.isdir(effective_cfg.destination)
+        ):
+            unfinished = sorted(
+                [
+                    p
+                    for p in Path(effective_cfg.destination).iterdir()
+                    if p.is_dir() and p.name.endswith(".inprogress")
+                ],
+                reverse=True,
+            )
+            if unfinished:
+                resumed_stamp = unfinished[0].name.removesuffix(".inprogress")
+
+        snapshot_stamp = effective_cfg.snapshot_name or resumed_stamp or datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
         if effective_cfg.incremental_snapshot and not is_remote_rsync_spec(effective_cfg.destination):
             final_target = str(Path(effective_cfg.destination) / snapshot_stamp)
             staging_target = f"{final_target}.inprogress"
@@ -363,13 +420,18 @@ class RsyncEngine:
             topology=topology,
         )
         if non_posix_fallback:
+            extra_note = (
+                " FAT/exFAT unterstützt keine Hardlinks (--link-dest deaktiviert, Zeitstempel-Toleranz 2s)."
+                if is_fat_dest
+                else " Linux-UID/GID/ACLs deaktiviert (--no-perms --no-owner --no-group) für fehlerfreies Kopieren."
+            )
             pf.issues.append(
                 PreFlightIssue(
                     severity=IssueSeverity.WARNING,
                     code="NON_POSIX_DEST_FS",
                     message=(
-                        f"Ziel-Dateisystem '{dest_fstype}' unterstützt keine POSIX ACLs/xattrs. "
-                        "Automatisch auf kompatible Flags (-aHv ohne -A/-X) umgeschaltet."
+                        f"Ziel-Dateisystem '{dest_fstype}' unterstützt keine POSIX-Berechtigungen/ACLs/xattrs. "
+                        f"Automatisch auf kompatible rsync-Flags umgeschaltet.{extra_note}"
                     ),
                 )
             )
@@ -385,6 +447,8 @@ class RsyncEngine:
             "verify_checksum": effective_cfg.verify_checksum,
             "delete_extraneous": effective_cfg.delete_extraneous,
             "preserve_acls_xattrs": effective_cfg.preserve_acls_xattrs,
+            "fat_safe_mode": effective_cfg.fat_safe_mode,
+            "ntfs_smb_safe_mode": effective_cfg.ntfs_smb_safe_mode,
             "excludes": list(effective_cfg.excludes),
             "bandwidth_limit_kbps": effective_cfg.bandwidth_limit_kbps,
             "extra_args": list(effective_cfg.extra_args),
@@ -435,6 +499,8 @@ class RsyncEngine:
             verify_checksum=params["verify_checksum"],
             delete_extraneous=params["delete_extraneous"],
             preserve_acls_xattrs=params["preserve_acls_xattrs"],
+            fat_safe_mode=params.get("fat_safe_mode", False),
+            ntfs_smb_safe_mode=params.get("ntfs_smb_safe_mode", False),
             excludes=params["excludes"],
             bandwidth_limit_kbps=params["bandwidth_limit_kbps"],
             extra_args=params["extra_args"],
@@ -483,6 +549,8 @@ class RsyncEngine:
 
         if succeeded and cfg.incremental_snapshot and not is_remote_rsync_spec(final_target):
             if staging_target != final_target and os.path.exists(staging_target):
+                if os.path.exists(final_target):
+                    final_target = f"{final_target}_{uuid.uuid4().hex[:4]}"
                 os.replace(staging_target, final_target)
             # Update `latest` symlink atomically
             latest_link = Path(cfg.destination) / "latest"
@@ -494,6 +562,13 @@ class RsyncEngine:
                 # Filesystem (e.g. FAT/exFAT) may not support symlinks
                 if tmp_link.exists() or tmp_link.is_symlink():
                     tmp_link.unlink(missing_ok=True)
+
+        # Flush kernel write buffers to physical USB/external disks before reporting completion
+        if succeeded and hasattr(os, "sync"):
+            try:
+                os.sync()
+            except OSError:
+                pass
 
         finished_at = utc_now()
         if on_progress and succeeded:

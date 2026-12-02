@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import re
+import shutil
 import tempfile
 import threading
 import uuid
@@ -133,6 +134,14 @@ class RescueToolkit:
                 if r.returncode != 0:
                     raise RuntimeError(f"ESP-Mount fehlgeschlagen: {r.stderr}")
                 mounted.append(efi_mp)
+                # Bind efivarfs into chroot so grub-install can update UEFI NVRAM cleanly
+                if os.path.isdir("/sys/firmware/efi/efivars"):
+                    efivars_mp = os.path.join(chroot_dir, "sys", "firmware", "efi", "efivars")
+                    os.makedirs(efivars_mp, exist_ok=True)
+                    r_ev = self.executor.run(["mount", "--bind", "/sys/firmware/efi/efivars", efivars_mp], timeout=15)
+                    executed.append(r_ev.command_str)
+                    if r_ev.returncode == 0:
+                        mounted.append(efivars_mp)
                 grub_cmd = [
                     "chroot",
                     chroot_dir,
@@ -170,6 +179,11 @@ class RescueToolkit:
                 if r_mk.returncode != 0:
                     raise RuntimeError(f"grub-mkconfig fehlgeschlagen: {r_mk.stderr}")
 
+            if hasattr(os, "sync"):
+                try:
+                    os.sync()
+                except OSError:
+                    pass
             finished = utc_now()
             return JobResult(
                 operation_id=op_id,
@@ -183,6 +197,11 @@ class RescueToolkit:
                 commands_executed=executed,
             )
         except Exception as exc:
+            if hasattr(os, "sync"):
+                try:
+                    os.sync()
+                except OSError:
+                    pass
             finished = utc_now()
             return JobResult(
                 operation_id=op_id,
@@ -263,6 +282,30 @@ class RescueToolkit:
 
         if p["os_type"] == "windows":
             sam = os.path.join(p["mountpoint"], "Windows", "System32", "config", "SAM")
+            _dev, _mp, m_opts = self.preflight.storage.get_mount_options(sam)
+            if "ro" in m_opts:
+                finished = utc_now()
+                return JobResult(
+                    operation_id=op_id,
+                    engine=OperationEngine.RESCUE,
+                    success=False,
+                    returncode=1,
+                    summary="Windows-Partition ist nur lesbar (ro) gemountet — Passwort-Reset abgebrochen.",
+                    started_at=started,
+                    finished_at=finished,
+                    duration_seconds=(finished - started).total_seconds(),
+                    error_message=(
+                        "Windows wurde vermutlich mit Schnellstart/Ruhezustand heruntergefahren. "
+                        "Vorher mit `ntfsfix` prüfen oder Windows normal herunterfahren, bevor SAM geändert wird."
+                    ),
+                )
+            # Create automatic safety backup of Windows SAM hive before modifying it
+            sam_bak = f"{sam}.reszii.bak"
+            if os.path.isfile(sam) and not os.path.exists(sam_bak):
+                try:
+                    shutil.copy2(sam, sam_bak)
+                except OSError:
+                    pass
             # chntpw interactive script: 1 (clear password), 2 (unlock), q (quit), y (write hive)
             res = self.executor.run(
                 ["chntpw", "-u", p["username"], sam],
@@ -282,6 +325,11 @@ class RescueToolkit:
 
         finished = utc_now()
         ok = res.returncode == 0
+        if ok and hasattr(os, "sync"):
+            try:
+                os.sync()
+            except OSError:
+                pass
         return JobResult(
             operation_id=op_id,
             engine=OperationEngine.RESCUE,
