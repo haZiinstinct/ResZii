@@ -155,6 +155,18 @@ EOF
 # Rebuild initramfs so cryptsetup + live-boot + zram modules are cleanly included
 update-initramfs -u -k all || true
 
+echo "[ResZii Hook] Entferne Doku, Manpages und nicht benoetigte Sprachdateien..."
+# Licence texts stay (Debian requires /usr/share/doc/*/copyright next to redistributed binaries)
+find /usr/share/doc -mindepth 2 ! -name copyright ! -type d -delete 2>/dev/null || true
+find /usr/share/doc -mindepth 1 -type d -empty -delete 2>/dev/null || true
+rm -rf /usr/share/man/* /usr/share/info/* /usr/share/lintian /usr/share/linda /usr/share/doc-base
+# Keep German and English message catalogues only
+find /usr/share/locale -mindepth 1 -maxdepth 1 -type d \
+    ! -name 'de' ! -name 'de_*' ! -name 'en' ! -name 'en_*' -exec rm -rf {} + 2>/dev/null || true
+if [ -d /usr/lib/chromium/locales ]; then
+    find /usr/lib/chromium/locales -type f ! -name 'de.pak*' ! -name 'en-US.pak*' ! -name 'en-GB.pak*' -delete || true
+fi
+
 # Clean caches to keep ISO compact
-rm -rf /root/.cache /tmp/* /var/tmp/*
+rm -rf /root/.cache /tmp/* /var/tmp/* /var/lib/apt/lists/* /var/cache/apt/*.bin /var/log/*.log /var/log/apt/*
 apt-get clean

@@ -80,8 +80,8 @@ lb config \
     --uefi-secure-boot enable \
     --debian-installer none \
     --apt-recommends false \
-    --firmware-chroot true \
-    --firmware-binary true \
+    --firmware-chroot false \
+    --firmware-binary false \
     --iso-application "ResZii V1 Live Rescue" \
     --iso-publisher "haZii.org" \
     --iso-volume "RESZII_LIVE" \
