@@ -278,7 +278,7 @@ threading.Timer(1.0, cancel.set).start()
 res = eng.executor.run_streaming(['sh', '-c', 'sleep 4242 & sleep 4242 & wait'], cancel_event=cancel)
 assert res.cancelled
 time.sleep(0.5)
-left = subprocess.run(['pgrep', '-f', '^sleep 4242'], capture_output=True, text=True).stdout.strip()
+left = subprocess.run(['pgrep', '-f', '^(sh -c )?sleep 4242'], capture_output=True, text=True).stdout.strip()
 assert not left, 'children survived the cancel: ' + left
 print('LIVE_CANCEL_KILLS_TREE_OK')
 "
