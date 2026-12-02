@@ -13,7 +13,7 @@ fi
 
 PW_FILE="/run/reszii/ssh-password"
 mkdir -p /run/reszii
-chmod 0755 /run/reszii
+chmod 0700 /run/reszii
 
 if [[ -n "${1:-}" ]]; then
     PASSWORD="$1"
@@ -36,4 +36,9 @@ printf 'reszii:%s\n' "${PASSWORD}" | chpasswd
 systemctl start --no-block ssh.service
 
 echo "SSH aktiv:  ssh reszii@$(hostname -I 2>/dev/null | awk '{print $1}')"
-echo "Passwort:   ${PASSWORD}   (gilt nur bis zum Neustart)"
+if [[ -t 1 ]]; then
+    echo "Passwort:   ${PASSWORD}   (gilt nur bis zum Neustart)"
+else
+    # Not a terminal (boot service, pipe): keep the secret out of the journal
+    echo "Passwort:   sudo cat ${PW_FILE}"
+fi

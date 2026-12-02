@@ -1,7 +1,7 @@
 #!/bin/bash
 # Runs right after live-config.service and before lightdm.service/ssh.service:
 # Guarantees live user `reszii` exists, gets all haZii desktop/terminal/Claude configs from /etc/skel,
-# and belongs to `nopasswdlogin`. The account gets a random throw-away password: the desktop login is
+# and belongs to `nopasswdlogin`. The account password is locked: the desktop login is
 # passwordless via LightDM/PAM, and SSH stays off until `reszii-ssh-enable.sh` sets a per-boot password.
 set -euo pipefail
 
@@ -9,8 +9,9 @@ if ! id reszii >/dev/null 2>&1; then
     useradd -m -s /bin/bash -c "ResZii Rescue User" reszii
 fi
 
-# Replace live-config's well-known default password ("live")
-printf 'reszii:%s\n' "$(LC_ALL=C tr -dc 'A-Za-z0-9' < /dev/urandom | head -c 32 || true)" | chpasswd
+# Lock the password instead of keeping live-config's well-known default ("live"): the desktop login
+# is passwordless via PAM, sudo is NOPASSWD, and reszii-ssh-enable.sh sets a password only on request.
+passwd -l reszii >/dev/null
 
 for grp in sudo cdrom floppy audio dip video plugdev netdev disk bluetooth nopasswdlogin; do
     if getent group "$grp" >/dev/null 2>&1; then
