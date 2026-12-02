@@ -1,10 +1,10 @@
 #!/bin/sh
-# live-config hook: ensure live user `reszii` has known SSH password `reszii`
-# and belongs to `nopasswdlogin` (so LightDM 1-click multi-session login works immediately).
+# live-config hook: ensure live user `reszii` belongs to `nopasswdlogin`
+# (so LightDM 1-click multi-session login works immediately). The password is randomised
+# by reszii-user-init.sh; SSH is opt-in via reszii-ssh-enable.sh.
 set -e
 
 if id reszii >/dev/null 2>&1; then
-    echo "reszii:reszii" | chpasswd
     usermod -aG sudo,plugdev,netdev,disk,nopasswdlogin reszii 2>/dev/null || true
 fi
 mkdir -p /etc/reszii/config

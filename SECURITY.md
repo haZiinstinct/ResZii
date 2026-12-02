@@ -26,7 +26,10 @@ ResZii ist ein Rettungs- und Sicherungssystem mit direktem Zugriff auf Blockger�
 - **Keine Telemetrie durch ResZii:** ResZii sendet von sich aus keinerlei Diagnosedaten oder Nutzungsstatistiken. Netzwerkverbindungen entstehen nur, wenn du aktiv `claude`, `agy`, Chromium, SSH, SMB/NFS oder VPN startest.
 - **Speicherung von Zugangsdaten:**
   - Im Standard-Live- und `toram`-Modus bleiben Anmeldungen ausschließlich im flüchtigen Arbeitsspeicher (RAM) und sind nach dem Ausschalten spurlos weg.
-  - Nur bei aktivierter **LUKS-verschlüsselter Persistenz** bleiben Konfigurationen über Neustarts erhalten. Gespeicherte ResZii-Profile werden zusätzlich mit `Fernet` (AES-128-CBC + HMAC-SHA256, `chmod 0600`) verschlüsselt.
+  - Nur bei aktivierter **LUKS-verschlüsselter Persistenz** bleiben Konfigurationen über Neustarts erhalten. Gespeicherte ResZii-Profile liegen als `0600`-Datei vor und sind mit `Fernet` verschleiert — der Schlüssel liegt daneben, das schützt also nur vor versehentlichem Mitlesen. Der eigentliche Schutz des API-Keys ist die LUKS-Verschlüsselung der Persistenz-Partition.
+  - Der API-Key wird ausschließlich per HTTPS übertragen (Base-URLs ohne TLS werden abgelehnt, Ausnahme `localhost`) und nie als Kommandozeilen-Argument angenommen.
+  - **SSH ist standardmäßig aus.** Es gibt kein festes Passwort: `reszii-ssh-enable.sh` (Rescue-Shell-Session, Boot-Parameter `reszii.ssh` oder manuell) setzt pro Boot ein Zufallspasswort.
+  - Der Dateimanager hängt Datenträger nicht automatisch ein; ein Mount geschieht nur auf ausdrücklichen Klick.
   - SMB-Passwörter werden niemals über die Prozessliste (`ps`) übergeben, sondern nur über eine temporäre `0600`-Datei, die unmittelbar nach dem Mount gelöscht wird.
 
 ## 3. Sicherheitslücken melden

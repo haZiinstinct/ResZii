@@ -20,6 +20,7 @@ for desk in \
     reszii-claude-web.desktop \
     reszii-gemini-web.desktop \
     mousepad.desktop \
+    blueman-manager.desktop \
     xfce4-terminal.desktop; do
     if [ -f "/usr/share/applications/${desk}" ] && [ ! -e "${HOME}/Desktop/${desk}" ]; then
         cp "/usr/share/applications/${desk}" "${HOME}/Desktop/${desk}"
@@ -33,6 +34,10 @@ lxpolkit &
 pcmanfm --desktop --profile reszii &
 lxpanel --profile reszii &
 nm-applet &
+# Bluetooth tray (pair mice/keyboards); stays silent on machines without an adapter
+if command -v blueman-applet >/dev/null 2>&1; then
+    blueman-applet >/dev/null 2>&1 &
+fi
 
 # Autostart ResZii Studio as root (preserving X11 DISPLAY, XAUTHORITY & persistent config dir)
 (

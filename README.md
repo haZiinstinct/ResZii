@@ -107,16 +107,18 @@ Get-FileHash .\reszii-1.0.0-amd64.iso -Algorithm SHA256
 | --- | --- |
 | **ResZii Standard** | Normaler Live-Start ab ~2 GB RAM. |
 | **ResZii To RAM (`toram`)** | Lädt das gesamte System in den Arbeitsspeicher (~4 GB RAM empfohlen) — **der USB-Stick wird automatisch ausgehängt und kann abgezogen werden** (z. B. um den Port für eine Backup-Platte freizugeben). |
-| **ResZii Persistence (LUKS)** | Nutzt eine verschlüsselte LUKS-Persistenz-Partition auf dem Stick (WLAN-Profile, SSH-Keys & Claude-/Google-Logins bleiben über Neustarts gespeichert). |
+| **ResZii Persistence (LUKS)** | Nutzt eine verschlüsselte LUKS-Persistenz-Partition auf dem Stick (WLAN-Profile, SSH-Keys, gekoppelte Bluetooth-Geräte & das ResZii-Profil bleiben über Neustarts gespeichert; Claude-/Google-CLI-Logins liegen im RAM und müssen nach einem Neustart erneuert werden). |
 | **ResZii Safe Graphics (`nomodeset`)** | Fallback bei widerspenstigen Grafikkarten. |
 
 ### 3. LightDM-Sessions beim Anmelden
 
-Benutzer: `reszii` (1-Klick-Login ohne Passwort in LightDM · SSH-Passwort: `reszii`)
+Benutzer: `reszii` (1-Klick-Login ohne Passwort in LightDM). **SSH ist standardmäßig aus** und es gibt kein festes Passwort: Die Rescue-Shell-Session, der Boot-Parameter `reszii.ssh` oder `sudo reszii-ssh-enable.sh` starten den Server mit einem Zufallspasswort, das nur bis zum Neustart gilt.
+
+**Bluetooth** (Mäuse, Tastaturen) ist aktiv: im Desktop über das Bluetooth-Symbol in der Taskleiste koppeln, im Terminal mit `bluetoothctl`.
 
 1. **ResZii Desktop (Standard)** — vollständiger dunkler Desktop + `ResZii Studio` Autostart.
 2. **Clonezilla Native** — direkt ins originale Vollbild-Clonezilla (`sudo clonezilla`).
-3. **ResZii Rescue Shell** — Vollbild-Terminal mit `tmux`, `claude`, `agy`, `reszii-cli`, `hilfe` & aktivem SSH-Server.
+3. **ResZii Rescue Shell** — Vollbild-Terminal mit `tmux`, `claude`, `agy`, `reszii-cli`, `hilfe` & SSH-Server (Zufallspasswort wird im Banner angezeigt).
 
 ---
 
@@ -153,7 +155,7 @@ Ehrlich dokumentiert statt verschwiegen:
 ```text
 ResZii/
 ├─ reszii-core/       Zentrale Engine (rsync, Clonezilla/Partclone, ImageExplorer, PreFlight, SafetyGate, SMART, Boot, Befehls-Bibliothek)
-├─ reszii-auth/       Claude-Account- & optionales API-Profil, Fernet-Verschlüsselung, LUKS-Persistenz, reszii-login
+├─ reszii-auth/       Claude-Account- & optionales API-Profil, 0600-Profilspeicher (Schutz durch LUKS-Persistenz), reszii-login
 ├─ reszii-llm/        Schlanke Claude-Provider-Schicht (ClaudeCLIProvider + optional AnthropicProvider — kein OpenAI-/Ollama-Ballast)
 ├─ reszii-agent/      MCP-Tool-Registry, RescueAgent, stdio MCP-Server (reszii-mcp) & Terminal-CLI (reszii-cli)
 ├─ reszii-gui/        ResZii Studio (Python 3 + PySide6 / Qt6) inkl. gebündelter Inter & JetBrains Mono OFL-Schriften
@@ -172,7 +174,7 @@ Weitere Architekturdetails stehen in [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ```bash
 # 1. Entwicklung & Tests lokal
-pip install pytest ruff pydantic cryptography httpx
+pip install pytest ruff pydantic cryptography anthropic
 pip install --no-deps -e ./reszii-core -e ./reszii-auth -e ./reszii-llm -e ./reszii-agent
 pytest -v
 ruff check .

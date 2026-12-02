@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "reszii-auth"
 version = "1.0.0"
-description = "ResZii optional authentication, encrypted credential storage, Claude OAuth flow, and persistence integration"
+description = "ResZii optional authentication, private profile storage, and persistence integration"
 requires-python = ">=3.10"
 dependencies = [
     "cryptography>=42.0",

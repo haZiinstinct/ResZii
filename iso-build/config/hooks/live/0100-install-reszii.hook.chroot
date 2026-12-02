@@ -106,19 +106,22 @@ systemctl enable reszii-user-init.service || true
 systemctl enable lightdm.service || true
 systemctl enable NetworkManager.service || true
 systemctl enable zramswap.service || true
-systemctl enable ssh.service || true
+systemctl enable bluetooth.service || true
+# SSH stays off until the user asks for it (Rescue-Shell session, boot parameter `reszii.ssh`,
+# or `sudo reszii-ssh-enable.sh`): a rescue stick in a foreign network must not listen by default.
+systemctl disable ssh.service || true
 systemctl enable reszii-toram-unmount.service || true
 systemctl enable reszii-disable-disk-swap.service || true
 
 # Mask systemd-timesyncd to avoid altering hardware clock during forensic/Windows rescue
 systemctl mask systemd-timesyncd.service || true
 
-# Faster boot/shutdown timeouts (10s instead of 90s)
+# Faster boot/shutdown timeouts (30s instead of 90s; 10s killed slow USB/firmware initialisation)
 mkdir -p /etc/systemd/system.conf.d
 cat << 'EOF' > /etc/systemd/system.conf.d/50-reszii-timeouts.conf
 [Manager]
-DefaultTimeoutStartSec=10s
-DefaultTimeoutStopSec=10s
+DefaultTimeoutStartSec=30s
+DefaultTimeoutStopSec=15s
 EOF
 
 # Rebuild initramfs so cryptsetup + live-boot + zram modules are cleanly included

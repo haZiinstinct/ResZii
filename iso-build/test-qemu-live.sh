@@ -41,6 +41,8 @@ else
 fi
 
 echo "=== TEST 2: Full Live Boot (toram, 4G RAM, SSH port 2222) ==="
+# SSH is off by default in the ISO; the test opts in with a one-time password via the kernel command line.
+SSH_TEST_PW="$(LC_ALL=C tr -dc 'A-Za-z0-9' < /dev/urandom | head -c 16 || true)"
 qemu-system-x86_64 \
     -machine q35 \
     -cpu max \
@@ -52,7 +54,7 @@ qemu-system-x86_64 \
     -drive file=/tmp/test-disk.qcow2,if=virtio,format=qcow2 \
     -kernel /tmp/boot/vmlinuz \
     -initrd /tmp/boot/initrd.img \
-    -append "boot=live components noswap toram locales=de_DE.UTF-8 keyboard-layouts=de username=reszii hostname=reszii console=ttyS0,115200n8" \
+    -append "boot=live components noswap toram locales=de_DE.UTF-8 keyboard-layouts=de username=reszii hostname=reszii reszii.ssh=${SSH_TEST_PW} console=ttyS0,115200n8" \
     -netdev user,id=net0,hostfwd=tcp::2222-:22 \
     -device virtio-net-pci,netdev=net0 \
     </dev/null > /tmp/qemu-serial.log 2>&1 &
@@ -66,7 +68,7 @@ for i in $(seq 1 84); do
         tail -n 60 /tmp/qemu-serial.log
         exit 1
     fi
-    if sshpass -p reszii ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=3 -p 2222 reszii@127.0.0.1 "echo SSH_READY" 2>/dev/null | grep -q SSH_READY; then
+    if sshpass -p "${SSH_TEST_PW}" ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=3 -p 2222 reszii@127.0.0.1 "echo SSH_READY" 2>/dev/null | grep -q SSH_READY; then
         SSH_OK=1
         echo "LIVE OS BOOTED & SSH LOGIN AS 'reszii' SUCCEEDED after $((i*5))s!"
         break
@@ -82,7 +84,7 @@ if [ "$SSH_OK" != "1" ]; then
 fi
 
 echo "=== TEST 3: Live In-Guest Verification (12 Checks) ==="
-sshpass -p reszii ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -p 2222 reszii@127.0.0.1 'bash -s' << 'GUEST_EOF'
+sshpass -p "${SSH_TEST_PW}" ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -p 2222 reszii@127.0.0.1 'bash -s' << 'GUEST_EOF'
 set -euo pipefail
 echo "--- [1/12] USER, HOSTNAME, SUDO & CMDLINE ---"
 id

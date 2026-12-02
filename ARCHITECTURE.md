@@ -68,8 +68,8 @@ flowchart TB
 
     subgraph Intelligence["KI & Auth Layer"]
         AGENT["reszii-agent\nMCP-kompatible Tool-Registry & Safety Gate"]
-        LLM["reszii-llm\nLLMProvider: Anthropic / OpenAI-Compat / (Ollama)"]
-        AUTH["reszii-auth\nKey-Speicher, OAuth-Flow, LUKS-Persistenz"]
+        LLM["reszii-llm\nLLMProvider: Claude CLI / Anthropic SDK"]
+        AUTH["reszii-auth\nProfil-Speicher, LUKS-Persistenz"]
     end
 
     subgraph Engine["Zentrale Core-Engine (UI-unabhängig)"]
@@ -110,8 +110,8 @@ flowchart TB
 | Verzeichnis | Verantwortung |
 | :--- | :--- |
 | `/reszii-core` | UI-unabhängige Python-Engine: `StorageInspector`, `HealthInspector`, `BootInspector`, `PreFlightChecker`, `SafetyGate`, `RsyncEngine`, `ClonezillaEngine` (`ocs-sr` + `partclone` + Image-Explorer), `MountManager`, `RescueToolkit`, einheitliche Progress-/Event-Modelle. |
-| `/reszii-auth` | Optionale Authentifizierung & Persistenz: Verschlüsselter Credential-Store (Fernet/Keyring + Persistenz-Pfad-Erkennung), Anthropic API-Key & Claude CLI OAuth-Flow, OpenAI-kompatible Provider-Konfiguration, CLI `reszii-login` und Skip/Offline-Modus. |
-| `/reszii-llm` | Abstrakte `LLMProvider`-Schnittstelle (`complete`, `stream`, Tool-Calling-Protokoll), `AnthropicProvider`, `OpenAICompatibleProvider` (OpenAI, OpenRouter, Custom Base URL) und vorbereiteter `OllamaProvider`-Stub für lokale LLMs. |
+| `/reszii-auth` | Optionale Authentifizierung & Persistenz: Profil-Speicher (`0600`, atomar geschrieben, Persistenz-Pfad-Erkennung), Claude-Account über die `claude` CLI oder optionaler Anthropic API-Key (nur HTTPS), CLI `reszii-login` und Skip/Offline-Modus. |
+| `/reszii-llm` | Schlanke `LLMProvider`-Schnittstelle (`complete` mit Tool-Calling), `ClaudeCLIProvider` (`claude -p`) und `AnthropicProvider` auf dem offiziellen `anthropic` SDK. Keine OpenAI-/Ollama-Provider. |
 | `/reszii-agent` | MCP-kompatible Tool-Registry (`ToolSpec`, `MCPToolServer`, JSON-Schema-Definitionen), strikte Trennung in **Read-Only Diagnose** (automatisch) und **Write/Action** (erzwungener `SafetyGate`-Freigabe-Token), `RescueAgent` Orchestrator + `reszii-cli`. |
 | `/reszii-gui` | **ResZii Studio** in Python 3 + **PySide6 (Qt6)**: Optionaler Login-Dialog (überspringbar), 4 Hauptbereiche (Backup & Sync Assistent mit Clonezilla/rsync-Umschalter + Dry-Run, AI Rescue Commander mit Safety-Gate-Freigabekarten, Systemrettung & Health-Dashboard, Integriertes Terminal). |
 | `/iso-build` | Reproduzierbare Debian `live-build`-Konfiguration: GRUB2/ISOLINUX Boot-Menü (`Standard`, `toram`, `persistence` mit LUKS, `nomodeset`), Ventoy-kompatible `loopback.cfg`, LightDM Multi-Session-Login, `zram-tools`, `reszii-toram-unmount.service`, vollständige Paketliste, `build.sh` und `run-qemu.sh`. |

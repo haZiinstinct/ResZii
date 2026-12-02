@@ -31,7 +31,8 @@ if [[ "${1:-}" == "--docker" ]]; then
     echo "[ResZii] Baue Builder-Docker-Image..."
     docker build -f "${ISO_BUILD_DIR}/Dockerfile.builder" -t reszii-builder:latest "${ISO_BUILD_DIR}"
     echo "[ResZii] Starte privilegierten live-build Container..."
-    docker run --rm --privileged \
+    # MSYS_NO_PATHCONV: Git Bash on Windows would rewrite the container path "/workspace" to C:/Program Files/Git/...
+    MSYS_NO_PATHCONV=1 docker run --rm --privileged \
         -v "${SCRIPT_DIR}:/workspace" \
         -e "DEBIAN_RELEASE=${DEBIAN_RELEASE}" \
         -e "ARCH=${ARCH}" \

@@ -142,6 +142,56 @@ def test_lightdm_three_sessions_and_pam_hardening() -> None:
     assert "xorriso -indev" in build_sh
 
 
+def test_ssh_is_opt_in_without_fixed_password() -> None:
+    chroot = REPO_ROOT / "iso-build/config/includes.chroot"
+    hook = (REPO_ROOT / "iso-build/config/hooks/live/0100-install-reszii.hook.chroot").read_text(encoding="utf-8")
+    assert "systemctl enable ssh" not in hook
+    assert "systemctl disable ssh.service" in hook
+
+    scripts = [
+        chroot / "usr/local/sbin/reszii-user-init.sh",
+        chroot / "lib/live/config/0035-reszii-user-setup",
+        chroot / "usr/local/bin/reszii-session-rescue-shell",
+        REPO_ROOT / "run-qemu.sh",
+        REPO_ROOT / "iso-build/test-qemu-live.sh",
+        REPO_ROOT / "README.md",
+    ]
+    for path in scripts:
+        text = path.read_text(encoding="utf-8")
+        assert "reszii:reszii\" | chpasswd" not in text, path
+        assert "Passwort: reszii" not in text, path
+        assert "sshpass -p reszii" not in text, path
+
+    enable = (chroot / "usr/local/sbin/reszii-ssh-enable.sh").read_text(encoding="utf-8")
+    assert "/dev/urandom" in enable
+    assert "--no-block" in enable  # called from a unit that ssh.service is ordered after
+    assert "reszii-ssh-enable.sh" in (chroot / "usr/local/bin/reszii-session-rescue-shell").read_text(encoding="utf-8")
+
+    sudoers = (chroot / "etc/sudoers.d/90-reszii-live").read_text(encoding="utf-8").strip().splitlines()
+    assert sudoers == ["reszii ALL=(ALL:ALL) NOPASSWD: ALL"]
+
+
+def test_bluetooth_and_no_automount() -> None:
+    chroot = REPO_ROOT / "iso-build/config/includes.chroot"
+    pkgs = (REPO_ROOT / "iso-build/config/package-lists/reszii.list.chroot").read_text(encoding="utf-8").split()
+    for pkg in ("bluez", "blueman", "bluez-firmware"):
+        assert pkg in pkgs
+    hook = (REPO_ROOT / "iso-build/config/hooks/live/0100-install-reszii.hook.chroot").read_text(encoding="utf-8")
+    assert "systemctl enable bluetooth.service" in hook
+    assert "rfkill unblock bluetooth" in (chroot / "usr/local/sbin/reszii-user-init.sh").read_text(encoding="utf-8")
+    assert "blueman-applet" in (chroot / "usr/local/bin/reszii-session-desktop").read_text(encoding="utf-8")
+    assert "org.blueman." in (chroot / "usr/share/polkit-1/rules.d/60-reszii.rules").read_text(encoding="utf-8")
+    assert "/var/lib/bluetooth" in (chroot / "usr/local/sbin/reszii-setup-persistence.sh").read_text(encoding="utf-8")
+
+    pcmanfm = (chroot / "etc/skel/.config/pcmanfm/reszii/pcmanfm.conf").read_text(encoding="utf-8")
+    for setting in ("mount_on_startup=0", "mount_removable=0", "autorun=0"):
+        assert setting in pcmanfm
+
+    workflow = (REPO_ROOT / ".github/workflows/ci-and-iso.yml").read_text(encoding="utf-8")
+    assert "permissions:" in workflow
+    assert "contents: read" in workflow
+
+
 def test_all_python_files_parse_cleanly() -> None:
     py_files = [
         p

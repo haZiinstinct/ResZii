@@ -3,7 +3,9 @@
 Du läufst direkt in **ResZii Live OS** (Debian Bookworm x86_64 Live-Rettungssystem, `// code: haZii.org`).
 
 ## Verfügbare Werkzeuge (vorinstalliert, passwordless `sudo` aktiv)
-- **ResZii MCP-Server (`reszii`)**: Direkt eingebunden mit `inspect_storage`, `check_health`, `inspect_boot`, `run_rsync_backup`, `run_clonezilla_job`, `repair_bootloader`, `manage_partitions`, `recover_data`, `mount_targets`.
+- **ResZii MCP-Server (`reszii`)**: Direkt eingebunden. Diagnose-Tools laufen sofort: `inspect_storage`, `check_health`, `inspect_boot`, `inspect_clonezilla_image`, `rsync_dry_run`. Schreibende Tools (`run_rsync_backup`, `run_clonezilla_job`, `repair_bootloader`, `manage_partitions`, `recover_data`, `mount_targets`, `reset_password`, `secure_wipe`) liefern über MCP **nur eine Vorschau** (Pre-Flight-Ergebnis + Befehle) und führen nichts aus — die Freigabe erfolgt durch den Benutzer in ResZii Studio oder per `reszii-cli`.
+- **Bluetooth**: `bluetoothctl` (Mäuse/Tastaturen koppeln), im Desktop zusätzlich das Bluetooth-Symbol in der Taskleiste.
+- **SSH**: standardmäßig aus; `sudo reszii-ssh-enable.sh` startet den Server mit einem Zufallspasswort für diesen Boot.
 - **Datei-Backup & Sync**: `rsync` (`-aAXHv --info=progress2 --partial --link-dest`), `rclone`, `borgbackup`.
 - **Imaging & Klonen**: `ocs-sr` / `clonezilla`, `partclone.*`, `fsarchiver`, `gddrescue` (`ddrescue`), `testdisk`, `photorec`.
 - **Diagnose & Hardware**: `lsblk -J`, `blkid`, `smartctl`, `nvme`, `hdparm`, `efibootmgr`, `os-prober`, `dmesg`, `dmidecode`.

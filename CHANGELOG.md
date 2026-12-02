@@ -2,6 +2,27 @@
 
 Alle nennenswerten Änderungen an **ResZii** werden in dieser Datei dokumentiert.
 
+## [Unveröffentlicht] – Audit & Härtung
+
+### Neu
+- **Bluetooth** für Mäuse und Tastaturen: `bluez`, `blueman` (Tray-Symbol im Desktop), `bluez-firmware`, Dienst aktiv, Adapter wird beim Boot entsperrt, Kopplungen bleiben mit LUKS-Persistenz erhalten.
+- Boot-Parameter `reszii.ssh` und Skript `reszii-ssh-enable.sh`.
+
+### Sicherheit
+- **SSH ist standardmäßig aus**, das feste Passwort `reszii` entfällt (Zufallspasswort pro Boot).
+- Safety Gate: Pläne verfallen nach 15 Minuten; direkt vor der Ausführung werden Seriennummer, Größe und Mount-Zustand der Zielgeräte erneut geprüft.
+- Abbruch und Timeout beenden den gesamten Prozessbaum (vorher lief z. B. `partclone` hinter `ocs-sr` weiter).
+- Tool-Argumente der KI werden strikt validiert; schreibende MCP-Tools liefern nur eine Vorschau.
+- API-Modus nutzt das offizielle `anthropic` SDK; der Key geht nur über HTTPS und nie über die Kommandozeile.
+- Dateimanager hängt Datenträger nicht mehr automatisch ein.
+
+### Behoben
+- Clonezilla Disk-zu-Disk-Klon nutzte `-t` (bedeutet `--no-restore-mbr`) statt `-d` für das Ziel.
+- `restoreparts` schreibt die Partitionstabelle nicht mehr neu (`-k`); bestehende Images werden nicht überschrieben.
+- Eingehängte Datenträger ohne Partitionstabelle sowie LUKS/LVM auf einer Zielpartition wurden vom Pre-Flight nicht erkannt.
+- `fsck`/`mkfs` wurden nach 5 Minuten abgebrochen.
+- ResZii Studio: Beenden während eines laufenden Jobs fragt nach; Testmodus gilt jetzt auch für Rettungs- und KI-Aktionen.
+
 ## [1.0.0] – 2026-12-02
 
 ### Neu

@@ -160,15 +160,13 @@ class SafetyApprovalCard(QFrame):
     def _on_failed(self, err: str) -> None:
         first = err.splitlines()[0]
         self.status_lbl.setText(f"Fehler: {first}")
-        self.agent.record_plan_outcome(self.plan, f"Ausführung fehlgeschlagen: {first}")
+        self.agent.record_plan_outcome(self.plan, "executed_failed")
 
     def _on_finished(self, res) -> None:
         self.status_lbl.setText(f"{'Erfolgreich' if res.success else 'Fehlgeschlagen'}: {res.summary}")
         # The model only saw the plan: tell it what really happened so the next answer is not a guess.
         self.agent.record_plan_outcome(
-            self.plan,
-            f"vom Benutzer freigegeben und ausgeführt - {'Erfolg' if res.success else 'FEHLGESCHLAGEN'}: {res.summary}"
-            + (f" ({res.error_message})" if res.error_message else ""),
+            self.plan, "executed_ok" if res.success else "executed_failed", res.summary
         )
         self.approved_and_done.emit(self.plan.plan_id, res)
 
@@ -177,7 +175,7 @@ class SafetyApprovalCard(QFrame):
         self.btn_approve.setEnabled(False)
         self.btn_reject.setEnabled(False)
         self.status_lbl.setText("Vom Benutzer abgelehnt.")
-        self.agent.record_plan_outcome(self.plan, "vom Benutzer abgelehnt, nichts wurde ausgeführt.")
+        self.agent.record_plan_outcome(self.plan, "rejected")
         self.rejected.emit(self.plan.plan_id)
 
 

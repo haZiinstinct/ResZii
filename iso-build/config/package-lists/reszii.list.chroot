@@ -84,6 +84,13 @@ p7zip-full
 zip
 iperf3
 
+# --- Bluetooth (mice, keyboards) ---
+# Controller firmware: Intel -> firmware-iwlwifi, Realtek -> firmware-realtek, Qualcomm/Atheros -> firmware-atheros,
+# MediaTek -> firmware-misc-nonfree, Broadcom patch files -> bluez-firmware
+bluez
+bluez-firmware
+blueman
+
 # --- Memory Optimization (RAM-only / Low-RAM stability) ---
 zram-tools
 
@@ -111,8 +118,6 @@ net-tools
 # --- Minimal Desktop, LightDM Multi-Session, Browser & haZii Terminal Tools ---
 xserver-xorg-core
 xserver-xorg-video-all
-xserver-xorg-video-vesa
-xserver-xorg-video-fbdev
 xserver-xorg-input-libinput
 x11-xserver-utils
 xinit
