@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
-from aicilla_core import (
+from reszii_core import (
     BlockDevice,
     CommandExecutor,
     CommandResult,
@@ -149,7 +149,7 @@ def test_preflight_blocks_image_on_source_disk_and_live_boot_usb(tmp_path: Path,
     assert any(i.code == "IMAGE_TARGET_ON_SOURCE_DISK" for i in r_self_img.errors)
 
     # Restoring/cloning onto the active Live-OS USB stick (/dev/sdc) must be blocked!
-    monkeypatch.setattr("aicilla_core.preflight.os.path.isdir", lambda p: p == "/run/live/medium")
+    monkeypatch.setattr("reszii_core.preflight.os.path.isdir", lambda p: p == "/run/live/medium")
     r_live = pf.check_block_job(mode="clone", source_device="/dev/sda", target_device="/dev/sdc", topology=topo)
     assert r_live.passed is False
     assert any(i.code == "TARGET_IS_LIVE_BOOT_MEDIUM" for i in r_live.errors)

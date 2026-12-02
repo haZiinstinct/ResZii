@@ -1,0 +1,11 @@
+// Allow local ResZii live user in sudo/netdev group to manage Wi-Fi/LAN, USB mounts & GParted seamlessly
+polkit.addRule(function(action, subject) {
+    if ((action.id == "org.gnome.gparted" ||
+         action.id.indexOf("org.reszii.") === 0 ||
+         action.id.indexOf("org.freedesktop.NetworkManager.") === 0 ||
+         action.id.indexOf("org.freedesktop.udisks2.") === 0) &&
+        subject.active == true && subject.local == true &&
+        (subject.isInGroup("sudo") || subject.isInGroup("netdev"))) {
+        return polkit.Result.YES;
+    }
+});

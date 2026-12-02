@@ -1,1 +1,1 @@
-"""AI-Cilla V1 test suite."""
+"""ResZii V1 test suite."""

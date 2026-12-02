@@ -1,5 +1,5 @@
 #!/bin/bash
-# AI-Cilla V1 – Reproducible Hybrid ISO Build Script (Debian Bookworm live-build)
+# ResZii V1 – Reproducible Hybrid ISO Build Script (Debian Bookworm live-build)
 # Generates a Ventoy-compatible, UEFI (incl. Secure Boot) + Legacy BIOS hybrid .iso image.
 #
 # Usage:
@@ -14,7 +14,7 @@ if [[ -n "${WORK_DIR:-}" ]]; then
     WORK_DIR="${WORK_DIR}"
 elif [[ -f "/.dockerenv" ]]; then
     # Use native Linux container filesystem (avoids Windows NTFS/9p mknod, chmod & symlink issues)
-    WORK_DIR="/tmp/aicilla-lb-work"
+    WORK_DIR="/tmp/reszii-lb-work"
 else
     WORK_DIR="${ISO_BUILD_DIR}/work"
 fi
@@ -28,16 +28,16 @@ ISO_NAME="reszii-${VERSION}-${ARCH}.iso"
 
 if [[ "${1:-}" == "--docker" ]]; then
     shift
-    echo "[AI-Cilla] Baue Builder-Docker-Image..."
-    docker build -f "${ISO_BUILD_DIR}/Dockerfile.builder" -t ai-cilla-builder:latest "${ISO_BUILD_DIR}"
-    echo "[AI-Cilla] Starte privilegierten live-build Container..."
+    echo "[ResZii] Baue Builder-Docker-Image..."
+    docker build -f "${ISO_BUILD_DIR}/Dockerfile.builder" -t reszii-builder:latest "${ISO_BUILD_DIR}"
+    echo "[ResZii] Starte privilegierten live-build Container..."
     docker run --rm --privileged \
         -v "${SCRIPT_DIR}:/workspace" \
         -e "DEBIAN_RELEASE=${DEBIAN_RELEASE}" \
         -e "ARCH=${ARCH}" \
         -e "VERSION=${VERSION}" \
         -e "FAST_BUILD=${FAST_BUILD}" \
-        ai-cilla-builder:latest "$@"
+        reszii-builder:latest "$@"
     exit 0
 fi
 
@@ -54,7 +54,7 @@ for req in lb xorriso mksquashfs rsync; do
 done
 
 echo "================================================================"
-echo "  AI-Cilla V1 ISO Build (Debian ${DEBIAN_RELEASE} / ${ARCH})"
+echo "  ResZii V1 ISO Build (Debian ${DEBIAN_RELEASE} / ${ARCH})"
 echo "================================================================"
 
 mkdir -p "${WORK_DIR}" "${OUT_DIR}"
@@ -65,7 +65,7 @@ lb clean --purge || true
 
 SQUASH_LEVEL="19"
 if [[ "${FAST_BUILD}" == "1" ]]; then
-    echo "[AI-Cilla] FAST_BUILD=1 aktiv: Zstd-Kompressionsstufe 1 fuer schnelle Test-Builds."
+    echo "[ResZii] FAST_BUILD=1 aktiv: Zstd-Kompressionsstufe 1 fuer schnelle Test-Builds."
     SQUASH_LEVEL="1"
 fi
 export MKSQUASHFS_OPTIONS="-comp zstd -b 1M -Xcompression-level ${SQUASH_LEVEL}"
@@ -92,20 +92,20 @@ lb config \
     --updates true
 
 # CRITICAL: Seed config/bootloaders with full official live-build templates FIRST so isolinux.cfg,
-# menu.cfg, vesamenu.c32, and grub-efi support files are all present before overlaying AI-Cilla menus!
+# menu.cfg, vesamenu.c32, and grub-efi support files are all present before overlaying ResZii menus!
 mkdir -p "${WORK_DIR}/config/bootloaders"
 if [[ -d /usr/share/live/build/bootloaders ]]; then
     cp -a /usr/share/live/build/bootloaders/* "${WORK_DIR}/config/bootloaders/"
 fi
 
-# Overlay curated AI-Cilla live-build configuration (packages, boot templates, LightDM, systemd, hooks)
+# Overlay curated ResZii live-build configuration (packages, boot templates, LightDM, systemd, hooks)
 rsync -a "${ISO_BUILD_DIR}/config/" "${WORK_DIR}/config/"
 
-# Stage AI-Cilla Python packages into chroot source directory (cleaned up inside 0100-install-aicilla.hook.chroot)
-SRC_STAGE="${WORK_DIR}/config/includes.chroot/opt/aicilla-src"
+# Stage ResZii Python packages into chroot source directory (cleaned up inside 0100-install-reszii.hook.chroot)
+SRC_STAGE="${WORK_DIR}/config/includes.chroot/opt/reszii-src"
 rm -rf "${SRC_STAGE}"
 mkdir -p "${SRC_STAGE}"
-for pkg in aicilla-core aicilla-auth aicilla-llm aicilla-agent aicilla-gui; do
+for pkg in reszii-core reszii-auth reszii-llm reszii-agent reszii-gui; do
     rsync -a --exclude '__pycache__' --exclude '*.egg-info' --exclude '.pytest_cache' \
         "${SCRIPT_DIR}/${pkg}" "${SRC_STAGE}/"
 done
@@ -113,12 +113,12 @@ done
 # Ensure Unix executable bits on chroot hooks, binary hooks, and live scripts
 chmod +x "${WORK_DIR}/config/hooks/live/"*.hook.chroot
 chmod +x "${WORK_DIR}/config/hooks/normal/"*.hook.binary
-chmod +x "${WORK_DIR}/config/includes.chroot/usr/local/bin/aicilla-session-"*
+chmod +x "${WORK_DIR}/config/includes.chroot/usr/local/bin/reszii-session-"*
 chmod +x "${WORK_DIR}/config/includes.chroot/usr/local/bin/reszii-claude-statusline"
-chmod +x "${WORK_DIR}/config/includes.chroot/usr/local/sbin/aicilla-"*.sh
-chmod +x "${WORK_DIR}/config/includes.chroot/lib/live/config/0035-aicilla-user-setup"
+chmod +x "${WORK_DIR}/config/includes.chroot/usr/local/sbin/reszii-"*.sh
+chmod +x "${WORK_DIR}/config/includes.chroot/lib/live/config/0035-reszii-user-setup"
 
-echo "[AI-Cilla] Starte lb build..."
+echo "[ResZii] Starte lb build..."
 lb build 2>&1 | tee "${OUT_DIR}/build.log"
 
 BUILT_ISO=$(find "${WORK_DIR}" -maxdepth 1 -name "*.iso" | head -n 1)
@@ -131,7 +131,7 @@ mv -f "${BUILT_ISO}" "${OUT_DIR}/${ISO_NAME}"
 (cd "${OUT_DIR}" && sha256sum "${ISO_NAME}" > "${ISO_NAME}.sha256")
 
 # Post-build ISO structure sanity verification (UEFI Secure Boot, Legacy BIOS, Ventoy, SquashFS)
-echo "[AI-Cilla] Verifiziere ISO-Struktur mit xorriso..."
+echo "[ResZii] Verifiziere ISO-Struktur mit xorriso..."
 ISO_LISTING=$(xorriso -indev "${OUT_DIR}/${ISO_NAME}" -find / -maxdepth 4 2>/dev/null || true)
 for must_have in \
     "/live/filesystem.squashfs" \

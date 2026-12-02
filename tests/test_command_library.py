@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from aicilla_core.command_library import (
+from reszii_core.command_library import (
     CATEGORIES,
     COMMAND_LIBRARY,
     cli_main,

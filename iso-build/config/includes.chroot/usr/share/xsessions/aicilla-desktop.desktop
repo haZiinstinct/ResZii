@@ -1,7 +1,0 @@
-[Desktop Entry]
-Name=ResZii Desktop (Standard)
-Comment=haZii Dark Desktop mit Taskleiste, Explorer, Chromium, Claude CLI & ResZii Studio
-Exec=/usr/local/bin/aicilla-session-desktop
-TryExec=/usr/local/bin/aicilla-session-desktop
-Type=Application
-DesktopNames=Openbox;ResZii

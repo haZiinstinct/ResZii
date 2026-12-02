@@ -93,19 +93,19 @@ cat /proc/cmdline
 
 echo "--- [2/12] TORAM AUTO-UNMOUNT CHECK ---"
 echo "findmnt /run/live/medium: $(findmnt /run/live/medium 2>&1 || echo UNMOUNTED_OK)"
-sudo journalctl -t aicilla-toram --no-pager || true
+sudo journalctl -t reszii-toram --no-pager || true
 
 echo "--- [3/12] ZRAM & DISK SWAP CHECK ---"
 swapon --show || true
 free -h
 
 echo "--- [4/12] SYSTEMD SERVICES ---"
-for svc in aicilla-user-init lightdm NetworkManager ssh zramswap aicilla-toram-unmount aicilla-disable-disk-swap; do
+for svc in reszii-user-init lightdm NetworkManager ssh zramswap reszii-toram-unmount reszii-disable-disk-swap; do
     echo "service $svc: $(systemctl is-active $svc 2>&1 || true)"
 done
 
 echo "--- [5/12] LIGHTDM SESSIONS, WALLPAPER & DARK DESKTOP ---"
-ls -la /usr/share/xsessions/aicilla-*.desktop
+ls -la /usr/share/xsessions/reszii-*.desktop
 test -f /usr/share/backgrounds/reszii-wallpaper.png
 test -f /home/reszii/.config/starship.toml
 test -f /home/reszii/.config/xfce4/terminal/terminalrc
@@ -128,7 +128,7 @@ echo ""
 fc-list | grep -iE "JetBrains|Inter" | head -n 8
 
 echo "--- [7/12] CORE RESCUE & DOTFILES BINARIES ---"
-for bin in claude agy starship chromium pcmanfm lxpanel openbox bat eza fzf zoxide rg clonezilla ocs-sr partclone.ext4 partclone.fat partclone.ntfs rsync rclone borg fsarchiver gparted parted sgdisk nwipe chntpw ddrescue testdisk smartctl nvme efibootmgr reszii-cli reszii-login reszii-studio reszii-mcp reszii-help; do
+for bin in claude agy starship chromium pcmanfm lxpanel openbox mousepad lxrandr xfce4-screenshooter bat eza fzf zoxide rg iw rfkill ethtool usbmuxd 7z lshw iperf3 clonezilla ocs-sr partclone.ext4 partclone.fat partclone.ntfs rsync rclone borg fsarchiver gparted parted sgdisk nwipe chntpw ddrescue testdisk smartctl nvme efibootmgr reszii-cli reszii-login reszii-studio reszii-mcp reszii-help; do
     if command -v "$bin" >/dev/null 2>&1 || [ -x "/usr/sbin/$bin" ] || [ -x "/sbin/$bin" ]; then
         echo "OK: $bin"
     else
@@ -138,11 +138,11 @@ for bin in claude agy starship chromium pcmanfm lxpanel openbox bat eza fzf zoxi
 done
 
 echo "--- [8/12] PYSIDE6 QT6 & RESZII STUDIO INSTANTIATION (OFFSCREEN) ---"
-QT_QPA_PLATFORM=offscreen /opt/aicilla-venv/bin/python -c "
+QT_QPA_PLATFORM=offscreen /opt/reszii-venv/bin/python -c "
 import sys
 from PySide6.QtWidgets import QApplication
-from aicilla_gui.main_window import MainWindow, detect_live_boot_mode
-from aicilla_gui.theme import build_stylesheet, load_bundled_fonts
+from reszii_gui.main_window import MainWindow, detect_live_boot_mode
+from reszii_gui.theme import build_stylesheet, load_bundled_fonts
 app = QApplication(sys.argv)
 sans, mono = load_bundled_fonts(app)
 app.setStyleSheet(build_stylesheet(sans, mono))
@@ -161,9 +161,9 @@ reszii-help rsync | head -n 14
 echo "--- [10/12] LIVE RSYNC INCREMENTAL SNAPSHOT TEST ---"
 mkdir -p /tmp/rs_src /tmp/rs_dst
 echo "hello reszii live" > /tmp/rs_src/test.txt
-/opt/aicilla-venv/bin/python -c "
-from aicilla_core import AiCillaEngine, RsyncJobConfig
-eng = AiCillaEngine()
+/opt/reszii-venv/bin/python -c "
+from reszii_core import ResZiiEngine, RsyncJobConfig
+eng = ResZiiEngine()
 plan = eng.rsync.plan_backup(RsyncJobConfig(source='/tmp/rs_src/', destination='/tmp/rs_dst', incremental_snapshot=True), run_dry_run=True)
 assert plan.preflight.passed, plan.preflight.issues
 tok = eng.safety_gate.approve(plan.plan_id, approved_by='qemu-test')
@@ -189,9 +189,9 @@ sudo mount /dev/vda1 /tmp/vda1_mnt
 echo "secret-rescue-file-42" | sudo tee /tmp/vda1_mnt/important.txt >/dev/null
 sudo umount /tmp/vda1_mnt
 
-sudo /opt/aicilla-venv/bin/python -c "
-from aicilla_core import AiCillaEngine, ClonezillaJobConfig
-eng = AiCillaEngine()
+sudo /opt/reszii-venv/bin/python -c "
+from reszii_core import ResZiiEngine, ClonezillaJobConfig
+eng = ResZiiEngine()
 cfg = ClonezillaJobConfig(mode='savedisk', source='/dev/vda', target='vda-backup', image_repo_dir='/tmp/img_repo', compression='zstd', use_ocs_sr=False)
 plan = eng.clonezilla.plan_job(cfg)
 assert plan.preflight.passed, plan.preflight.issues

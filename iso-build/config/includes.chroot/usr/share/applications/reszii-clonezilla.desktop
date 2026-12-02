@@ -1,0 +1,8 @@
+[Desktop Entry]
+Name=Clonezilla Native
+Comment=Startet das originale Clonezilla-Menü (sudo clonezilla) im Catppuccin-Terminal
+Exec=xfce4-terminal --title="Clonezilla Native — ResZii" -x bash -lc "sudo clonezilla; echo; read -rp 'Clonezilla beendet. Enter zum Schliessen...'"
+Icon=drive-harddisk
+Terminal=false
+Type=Application
+Categories=System;Utility;

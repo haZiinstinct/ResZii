@@ -1,10 +1,10 @@
 #!/bin/bash
-# AI-Cilla V1 – QEMU/KVM Test Harness
-# Boots the built AI-Cilla ISO with UEFI (OVMF) or Legacy BIOS + virtual test drives
+# ResZii V1 – QEMU/KVM Test Harness
+# Boots the built ResZii ISO with UEFI (OVMF) or Legacy BIOS + virtual test drives
 # to verify Standard Boot, To-RAM (toram), LUKS Persistence, rsync, and Clonezilla.
 #
 # Usage:
-#   ./run-qemu.sh [path/to/ai-cilla.iso] [--bios] [--ram 4G] [--with-persistence]
+#   ./run-qemu.sh [path/to/reszii.iso] [--bios] [--ram 4G] [--with-persistence]
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -54,7 +54,7 @@ while [[ $# -gt 0 ]]; do
 done
 
 if [[ -z "${ISO_PATH}" ]]; then
-    ISO_PATH="$(find "${SCRIPT_DIR}/iso-build/out" -maxdepth 1 \( -name "reszii-*.iso" -o -name "ai-cilla-*.iso" \) 2>/dev/null | sort -r | head -n 1 || true)"
+    ISO_PATH="$(find "${SCRIPT_DIR}/iso-build/out" -maxdepth 1 -name "reszii-*.iso" 2>/dev/null | sort -r | head -n 1 || true)"
 fi
 
 if [[ -z "${ISO_PATH}" || ! -f "${ISO_PATH}" ]]; then

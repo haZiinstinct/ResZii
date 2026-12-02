@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 import ast
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
 
 def test_required_iso_packages_and_firmware_present() -> None:
-    pkg_file = REPO_ROOT / "iso-build/config/package-lists/aicilla.list.chroot"
+    pkg_file = REPO_ROOT / "iso-build/config/package-lists/reszii.list.chroot"
     pkgs = {
         line.strip()
         for line in pkg_file.read_text(encoding="utf-8").splitlines()
@@ -66,11 +67,19 @@ def test_required_iso_packages_and_firmware_present() -> None:
         "keyboard-configuration",
         "user-setup",
         "live-tools",
-        # ResZii desktop, browser & haZii dotfiles terminal helpers
+        # ResZii desktop, browser, Wi-Fi/tethering & haZii dotfiles terminal helpers
+        "wireless-regdb",
+        "iw",
+        "rfkill",
+        "ethtool",
+        "usbmuxd",
         "chromium",
         "gvfs",
         "gvfs-backends",
         "mousepad",
+        "lxrandr",
+        "xfce4-screenshooter",
+        "p7zip-full",
         "bat",
         "fzf",
         "zoxide",
@@ -86,7 +95,7 @@ def test_boot_menus_and_binary_hook_have_all_four_modes() -> None:
         "iso-build/config/bootloaders/grub-pc/grub.cfg",
         "iso-build/config/bootloaders/grub-efi/grub.cfg",
         "iso-build/config/bootloaders/syslinux_common/live.cfg.in",
-        "iso-build/config/hooks/normal/0200-aicilla-boot-menus.hook.binary",
+        "iso-build/config/hooks/normal/0200-reszii-boot-menus.hook.binary",
     ]:
         content = (REPO_ROOT / rel).read_text(encoding="utf-8")
         assert "toram" in content, rel
@@ -108,9 +117,9 @@ def test_lightdm_three_sessions_and_pam_hardening() -> None:
     bins = REPO_ROOT / "iso-build/config/includes.chroot/usr/local/bin"
 
     for session_name, bin_name in [
-        ("aicilla-desktop.desktop", "aicilla-session-desktop"),
-        ("aicilla-clonezilla.desktop", "aicilla-session-clonezilla"),
-        ("aicilla-rescue-shell.desktop", "aicilla-session-rescue-shell"),
+        ("reszii-desktop.desktop", "reszii-session-desktop"),
+        ("reszii-clonezilla.desktop", "reszii-session-clonezilla"),
+        ("reszii-rescue-shell.desktop", "reszii-session-rescue-shell"),
     ]:
         desktop = xsessions / session_name
         launcher = bins / bin_name
@@ -119,13 +128,13 @@ def test_lightdm_three_sessions_and_pam_hardening() -> None:
         assert bin_name in desktop.read_text(encoding="utf-8")
 
     # Audit regression guards
-    assert "xhost +SI:localuser:root" in (bins / "aicilla-session-desktop").read_text(encoding="utf-8")
-    assert "--disable-server" in (bins / "aicilla-session-clonezilla").read_text(encoding="utf-8")
-    assert "--disable-server" in (bins / "aicilla-session-rescue-shell").read_text(encoding="utf-8")
-    assert (REPO_ROOT / "iso-build/config/includes.chroot/usr/share/applications/aicilla-studio.desktop").is_file()
-    assert (REPO_ROOT / "iso-build/config/includes.chroot/lib/live/config/0035-aicilla-user-setup").is_file()
+    assert "xhost +SI:localuser:root" in (bins / "reszii-session-desktop").read_text(encoding="utf-8")
+    assert "--disable-server" in (bins / "reszii-session-clonezilla").read_text(encoding="utf-8")
+    assert "--disable-server" in (bins / "reszii-session-rescue-shell").read_text(encoding="utf-8")
+    assert (REPO_ROOT / "iso-build/config/includes.chroot/usr/share/applications/reszii-studio.desktop").is_file()
+    assert (REPO_ROOT / "iso-build/config/includes.chroot/lib/live/config/0035-reszii-user-setup").is_file()
 
-    hook = (REPO_ROOT / "iso-build/config/hooks/live/0100-install-aicilla.hook.chroot").read_text(encoding="utf-8")
+    hook = (REPO_ROOT / "iso-build/config/hooks/live/0100-install-reszii.hook.chroot").read_text(encoding="utf-8")
     assert "pam_succeed_if.so user ingroup nopasswdlogin" in hook
 
     build_sh = (REPO_ROOT / "build.sh").read_text(encoding="utf-8")
@@ -146,7 +155,7 @@ def test_all_python_files_parse_cleanly() -> None:
 
 
 def test_hazii_gui_theme_tokens_and_bundled_ofl_fonts() -> None:
-    fonts_dir = REPO_ROOT / "aicilla-gui/aicilla_gui/assets/fonts"
+    fonts_dir = REPO_ROOT / "reszii-gui/reszii_gui/assets/fonts"
     expected_fonts = {
         "Inter-Regular.ttf",
         "Inter-Bold.ttf",
@@ -158,14 +167,14 @@ def test_hazii_gui_theme_tokens_and_bundled_ofl_fonts() -> None:
     present = {p.name for p in fonts_dir.iterdir()} if fonts_dir.is_dir() else set()
     assert not (expected_fonts - present), f"Fehlende gebündelte OFL-Schriften: {expected_fonts - present}"
 
-    pyproject = (REPO_ROOT / "aicilla-gui/pyproject.toml").read_text(encoding="utf-8")
+    pyproject = (REPO_ROOT / "reszii-gui/pyproject.toml").read_text(encoding="utf-8")
     assert "assets/fonts/*.ttf" in pyproject
 
-    theme_src = (REPO_ROOT / "aicilla-gui/aicilla_gui/theme.py").read_text(encoding="utf-8")
+    theme_src = (REPO_ROOT / "reszii-gui/reszii_gui/theme.py").read_text(encoding="utf-8")
     for token in ("#0A0A0F", "#06060A", "#12121A", "#00D4FF", "#59636F"):
         assert token in theme_src
 
-    mw_src = (REPO_ROOT / "aicilla-gui/aicilla_gui/main_window.py").read_text(encoding="utf-8")
+    mw_src = (REPO_ROOT / "reszii-gui/reszii_gui/main_window.py").read_text(encoding="utf-8")
     assert "CommandPaletteDialog" in mw_src
     assert "CollapsibleConsole" in mw_src
     assert "DashboardView" in mw_src
@@ -180,10 +189,14 @@ def test_reszii_desktop_wallpaper_claude_cli_and_dotfiles_present() -> None:
         chroot / "usr/local/bin/reszii-claude-statusline",
         chroot / "usr/share/applications/reszii-claude-cli.desktop",
         chroot / "usr/share/applications/reszii-agy-cli.desktop",
+        chroot / "usr/share/applications/reszii-clonezilla.desktop",
+        chroot / "usr/share/applications/reszii-help.desktop",
         chroot / "usr/share/applications/reszii-claude-web.desktop",
         chroot / "usr/share/applications/reszii-gemini-web.desktop",
         chroot / "usr/share/applications/reszii-browser.desktop",
         chroot / "usr/share/applications/reszii-explorer.desktop",
+        REPO_ROOT / "docs/banner.svg",
+        REPO_ROOT / "LICENSE",
         chroot / "etc/skel/.bashrc",
         chroot / "etc/skel/.config/starship.toml",
         chroot / "etc/skel/.config/xfce4/terminal/terminalrc",
@@ -199,16 +212,19 @@ def test_reszii_desktop_wallpaper_claude_cli_and_dotfiles_present() -> None:
     for path in required_files:
         assert path.is_file(), f"ResZii Desktop-/Dotfiles-Datei fehlt: {path}"
 
-    hook = (REPO_ROOT / "iso-build/config/hooks/live/0100-install-aicilla.hook.chroot").read_text(encoding="utf-8")
+    hook = (REPO_ROOT / "iso-build/config/hooks/live/0100-install-reszii.hook.chroot").read_text(encoding="utf-8")
     assert "claude.ai/install.sh" in hook
     assert "antigravity.google/cli/install.sh" in hook
     assert "starship.rs/install.sh" in hook
     assert "JetBrainsMono.tar.xz" in hook
 
-    # Confirm OpenAI & Ollama bloat providers were cleanly removed
-    assert not (REPO_ROOT / "aicilla-llm/aicilla_llm/openai_provider.py").exists()
-    assert not (REPO_ROOT / "aicilla-llm/aicilla_llm/ollama_provider.py").exists()
+    # Confirm docs/banner.svg parses as valid XML for GitHub rendering
+    ET.fromstring((REPO_ROOT / "docs/banner.svg").read_text(encoding="utf-8"))
 
-    desktop_sess = (chroot / "usr/local/bin/aicilla-session-desktop").read_text(encoding="utf-8")
+    # Confirm OpenAI & Ollama bloat providers were cleanly removed
+    assert not (REPO_ROOT / "reszii-llm/reszii_llm/openai_provider.py").exists()
+    assert not (REPO_ROOT / "reszii-llm/reszii_llm/ollama_provider.py").exists()
+
+    desktop_sess = (chroot / "usr/local/bin/reszii-session-desktop").read_text(encoding="utf-8")
     assert "pcmanfm --desktop --profile reszii" in desktop_sess
     assert "lxpanel --profile reszii" in desktop_sess

@@ -1,0 +1,48 @@
+#!/bin/bash
+# LightDM Session 1: ResZii Desktop (Standard) — Dark Windows-style haZii Live Desktop
+set -e
+
+xsetroot -solid "#0a0a0f" || true
+
+# Allow root GUI (ResZii Studio / GParted) to connect cleanly to this X11 display
+xhost +SI:localuser:root >/dev/null 2>&1 || true
+
+# Populate clickable Desktop shortcuts (Windows-like rescue workspace)
+mkdir -p "${HOME}/Desktop"
+for desk in \
+    reszii-studio.desktop \
+    reszii-claude-cli.desktop \
+    reszii-agy-cli.desktop \
+    reszii-clonezilla.desktop \
+    gparted.desktop \
+    reszii-explorer.desktop \
+    reszii-browser.desktop \
+    reszii-claude-web.desktop \
+    reszii-gemini-web.desktop \
+    mousepad.desktop \
+    xfce4-terminal.desktop; do
+    if [ -f "/usr/share/applications/${desk}" ] && [ ! -e "${HOME}/Desktop/${desk}" ]; then
+        cp "/usr/share/applications/${desk}" "${HOME}/Desktop/${desk}"
+        chmod +x "${HOME}/Desktop/${desk}"
+    fi
+done
+
+# Start Polkit agent, PCManFM desktop (renders reszii-wallpaper.png + Desktop Icons),
+# dark Windows-style LXPanel taskbar, and NetworkManager tray
+lxpolkit &
+pcmanfm --desktop --profile reszii &
+lxpanel --profile reszii &
+nm-applet &
+
+# Autostart ResZii Studio as root (preserving X11 DISPLAY, XAUTHORITY & persistent config dir)
+(
+    sleep 1.2
+    sudo env \
+        DISPLAY="${DISPLAY}" \
+        XAUTHORITY="${XAUTHORITY:-${HOME}/.Xauthority}" \
+        QT_X11_NO_MITSHM=1 \
+        RESZII_CONFIG_DIR="/etc/reszii/config" \
+        reszii-studio --prompt-login
+) &
+
+exec openbox-session

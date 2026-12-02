@@ -1,0 +1,7 @@
+[Desktop Entry]
+Name=Clonezilla Native (TUI)
+Comment=Direkter Vollbild-Start der originalen Clonezilla-TUI (sudo clonezilla) ohne Desktop-Overhead
+Exec=/usr/local/bin/reszii-session-clonezilla
+TryExec=/usr/local/bin/reszii-session-clonezilla
+Type=Application
+DesktopNames=Clonezilla

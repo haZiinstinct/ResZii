@@ -1,0 +1,23 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "reszii-agent"
+version = "1.0.0"
+description = "ResZii MCP-compatible rescue tools, Safety-Gated AI Rescue Commander agent, and reszii-cli"
+requires-python = ">=3.10"
+dependencies = [
+    "pydantic>=2.5",
+    "reszii-core>=1.0.0",
+    "reszii-auth>=1.0.0",
+    "reszii-llm>=1.0.0",
+]
+
+[project.scripts]
+reszii-cli = "reszii_agent.cli:main"
+reszii-mcp = "reszii_agent.mcp_server:main"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["reszii_agent*"]

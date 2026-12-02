@@ -1,67 +1,207 @@
-# ResZii (V1.0.0)
+<div align="center">
 
-> `// code: haZii.org` · Teil der haZii-Toolfamilie (`WinZii` · `DoZii` · `VoZii` · **`ResZii`**)
+<img src="docs/banner.svg" alt="ResZii — Linux-Live-Rettung, Backup & Klonen vom USB-Stick" width="100%">
 
-Schlankes, bombensicheres Debian-Bookworm-Live-Rettungs-, Backup- und Klon-System (x86_64) mit UEFI (inkl. Secure Boot) & Legacy-BIOS Boot, Ventoy-Support, `toram`-Betrieb, **nativer Claude Code CLI**, Windows-ähnlichem dunklen Desktop mit Chromium + Claude Web-App, haZii-Dotfiles-Terminal (Catppuccin Mocha + Starship + Nerd Font), integrierter **Befehls-Bibliothek** sowie **ResZii Studio** (Qt6).
+# ResZii
 
-Siehe [ARCHITECTURE.md](ARCHITECTURE.md) für die vollständige Systemarchitektur.
+**Linux-Live-Rettungs-, Backup- und Klon-System vom USB-Stick.**
+Vom Stick booten, Festplatten sichern, Systeme wiederherstellen, Bootloader reparieren — 100 % offline nutzbar oder optional mit **Claude Code CLI** & **Antigravity CLI** direkt im Terminal.
 
----
+[![CI](https://github.com/haZiinstinct/ResZii/actions/workflows/ci-and-iso.yml/badge.svg)](https://github.com/haZiinstinct/ResZii/actions/workflows/ci-and-iso.yml)
+![Version](https://img.shields.io/badge/Version-1.0.0-00d4ff?labelColor=0a0a0f&style=flat-square)
+![Basis](https://img.shields.io/badge/Debian-Bookworm%20x64-00d4ff?labelColor=0a0a0f&style=flat-square)
+![Boot](https://img.shields.io/badge/Boot-UEFI%20Secure%20Boot%20%7C%20BIOS%20%7C%20Ventoy-00d4ff?labelColor=0a0a0f&style=flat-square)
+![Lizenz](https://img.shields.io/badge/Lizenz-MIT-00d4ff?labelColor=0a0a0f&style=flat-square)
 
-## Highlights & Sicherheitsarchitektur
+[Loslegen](#-loslegen) · [Funktionen](#-funktionen) · [Oberfläche](#️-oberfläche) · [Desktop & KI](#-desktop--ki-werkzeuge) · [Sicherheit](#-sicherheit--datenintegrität) · [Grenzen](#-bekannte-grenzen) · [Aufbau](#-aufbau) · [Entwicklung](#-entwicklung--iso-build)
 
-- **Nativer Claude Code CLI (`claude` / `cc`)**: Direkt ohne Node.js-Overhead installiert — Login über deinen normalen **Claude-Account** (Pro/Max Abo, ohne API-Guthaben), inkl. vorverdrahtetem `reszii-mcp` Server, Rescue-`CLAUDE.md` und Catppuccin-Statusline.
-- **Native Google Antigravity CLI (`agy` / `ag`)**: Ebenfalls ohne Node.js-Overhead installiert — Login über Google-Account, vorverdrahtet mit `reszii-mcp` (`~/.gemini/config/mcp_config.json`) & Rescue-`GEMINI.md`.
-- **Dunkler Windows-Desktop**: `pcmanfm` Desktop & Datei-Explorer, untere Taskleiste (`lxpanel`), Chromium Browser, **Claude Web-App** (`claude.ai`), **Gemini Web-App** (`gemini.google.com`), GParted, Catppuccin-Terminal & eigenes ResZii-Wallpaper.
-- **Gehärtete Backup- & Restore-Engine**:
-  - **rsync**: Automatischer Schutz für FAT32/exFAT (`--modify-window=2 --no-perms --no-links`, kein defektes `--link-dest`) und NTFS/SMB (`--modify-window=1`), Pflicht-Dry-Run, Resume abgebrochener `.inprogress`-Snapshots, `os.sync()` nach Abschluss.
-  - **Clonezilla / Partclone**: 100 % `ocs-sr`-kompatibel, automatische Verifikation nach Backup (`verify_after_save=True`), **keine ungeprüften Restores** (`-scr` deaktiviert, Pre-Flight prüft Image-Vollständigkeit vor dem Überschreiben), schreibgeschützter **Image-Explorer** (inkl. NTFS-Hibernation-Fallback) und `os.sync()`.
-  - **Pre-Flight & SafetyGate**: Blockiert Parent/Child-Kollisionen (`/dev/sda` vs. `/dev/sda1`), das Schreiben eines Images auf die Quelldisk selbst sowie destruktive Zugriffe auf das aktive Live-USB-Medium (außer im `toram`-Modus).
-  - **Systemrettung**: UEFI-GRUB-Reparatur mit `/sys/firmware/efi/efivars` Bind-Mount, automatisches `SAM.reszii.bak`-Backup vor Windows-Passwort-Reset und Schutz vor Read-Only-Fast-Startup-Mounts.
-- **Integrierte Befehls-Bibliothek**:
-  - In **ResZii Studio** (`Befehls-Bibliothek` oder `Strg+K`) mit Volltextsuche, Kategoriefiltern, Risiko-Badges, Parameter-Erklärungen sowie *Kopieren* und *Sicher ins Terminal übernehmen* (ohne Auto-Ausführung).
-  - Im Terminal jederzeit über `reszii-help [suchwort]` (oder kurz `hilfe`, `befehle`, `cheatsheet`).
+</div>
 
 ---
 
-## Modulübersicht
+ResZii gehört zur haZii-Toolfamilie (**WinZii** · **DoZii** · **VoZii** · **ResZii**). Es kombiniert die Zuverlässigkeit von **Clonezilla / Partclone** und **rsync** mit einem vertrauten dunklen Windows-ähnlichen Rettungs-Desktop, einer integrierten **Befehls-Bibliothek** und nativer KI-Unterstützung über **Claude Code CLI (`claude`)** und **Google Antigravity CLI (`agy`)** — komplett ohne Node.js-Ballast in einer kompakten **~1,5 GB Live-ISO**.
 
-- `aicilla-core/`: UI-unabhängige Python-Engine (`RsyncEngine`, `ClonezillaEngine` inkl. `ocs-sr`/`partclone`/Image-Explorer, `StorageInspector`, `HealthInspector`, `BootInspector`, `PreFlightChecker`, `SafetyGate`, `MountManager`, `RescueToolkit`, `command_library` / `reszii-help`).
-- `aicilla-auth/`: Optionale Claude-Anmeldung (Claude-Account via CLI oder optional Anthropic API-Key), verschlüsselter Store (`Fernet`), LUKS-Persistenz-Erkennung (`reszii-login`).
-- `aicilla-llm/`: Schlankes, reines Claude-`LLMProvider`-Interface (`ClaudeCLIProvider` für normalen Claude-Account & optional `AnthropicProvider` für API-Key — kein OpenAI-/Ollama-Ballast).
-- `aicilla-agent/`: MCP-Tool-Registry (Read-Only automatisch, Write/Action strikt über `SafetyGate`), `RescueAgent`, stdio MCP-Server (`reszii-mcp`) und Terminal-CLI (`reszii-cli`).
-- `aicilla-gui/`: **ResZii Studio** in Python 3 + PySide6 (Qt6) im einheitlichen haZii-Designsystem (`reszii-studio`).
-- `iso-build/`: Reproduzierbare Debian-`live-build`-Konfiguration (GRUB2/ISOLINUX, Ventoy `loopback.cfg`, LightDM Multi-Session, `zram-tools`, `aicilla-toram-unmount.service`, LUKS-Persistenz, QEMU-E2E-Testsuite).
+Alles Essenzielle funktioniert **100 % offline ohne Login**. Wenn Internet über WLAN, LAN oder Smartphone-USB-Tethering anliegt, meldest du dich in 15 Sekunden direkt per Browser in deinem normalen **Claude-Account** (Pro/Max Abo, ohne API-Guthaben) oder **Google-Account** an.
 
 ---
 
-## Entwicklung & Tests (Lokal)
+## ✨ Funktionen
 
-```bash
-pip install -e ./aicilla-core -e ./aicilla-auth -e ./aicilla-llm -e ./aicilla-agent
-# Optional für GUI:
-pip install -e ./aicilla-gui
+| Bereich | Was es tut |
+| --- | --- |
+| **Dashboard** | Boot-Modus (`toram`, LUKS-Persistenz, Safe Graphics), CPU, RAM, ZRAM-Status, erkannte Datenträger, lokale IP/SSH, Safety-Gate-Status und 1-Klick-Schnellstart — alles auf einen Blick. |
+| **Datei-Sync (`rsync`)** | Fehlertolerante inkrementelle Snapshots (`--link-dest`), Pflicht-Dry-Run vor Schreibzugriff, Resume abgebrochener `.inprogress`-Sicherungen, Prüfsummenmodus und automatische Kompatibilität für **FAT32/exFAT** (`--modify-window=2 --no-perms --no-links`) sowie **NTFS/SMB**. |
+| **System-Image (Clonezilla)** | 100 % `ocs-sr`-kompatible Disk- und Partitions-Images (`savedisk`, `saveparts`, `restoredisk`, `clone`) mit Zstd/Gzip/XZ, automatischer Image-Verifikation (`chkimg`), strengem Restore-Pre-Flight (kein ungeprüftes Überschreiben) und Block-Rescue-Modus für defekte Sektoren. |
+| **Image-Explorer** | Bindet Partclone-Partitionen aus bestehenden Clonezilla-Images **read-only** ein, um einzelne Dateien ohne komplettes Zurückspielen herauszukopieren — inkl. Fallback für Windows-NTFS im Ruhezustand. |
+| **Systemrettung** | Ein-Klick-**GRUB2-Boot-Reparatur** für UEFI (inkl. `/sys/firmware/efi/efivars` Bind-Mount) und Legacy BIOS, **Windows-/Linux-Passwort-Reset** (`chntpw` mit automatischer `SAM.reszii.bak`-Sicherung & Fast-Startup-Schutz), Datenrettung (`ddrescue` mit Mapfile, `TestDisk`/`PhotoRec`) und sicheres Löschen (`nwipe`). |
+| **Hardware & SMART** | Auswertung von SATA-, USB- und NVMe-Gesundheitswerten (`smartctl`, `nvme-cli`), Temperatur, defekten Sektoren, Verschleiß und Kernel-I/O-Fehlern (`dmesg`). |
+| **Befehls-Bibliothek** | **35 kuratierte Rettungs-, Backup-, Restore-, Netzwerk- und KI-Befehle** mit deutschen Erklärungen, Parameter-Aufschlüsselung und Risiko-Badges (`READ-ONLY` / `SCHREIBEND` / `DESTRUKTIV`) — in der GUI (*Kopieren* oder *Sicher ins Terminal übernehmen* ohne Auto-Ausführung) und im Terminal über `hilfe` / `reszii-help`. |
+| **Claude CLI & Antigravity CLI** | Offizielle native Linux-Binaries **`claude`** (`cc`) und **`agy`** (`ag`) vorinstalliert (0 MB Node.js). Beide sind ab Start mit dem **ResZii MCP-Server (`reszii-mcp`)** verbunden und laufen über deinen normalen Claude- bzw. Google-Account — inkl. `AI Commander` in ResZii Studio. |
+| **Desktop, WLAN & LAN** | Dunkler Windows-ähnlicher Desktop mit eigenem 1920×1080 Wallpaper, unterer Taskleiste, **PCManFM Datei-Explorer** (USB, SMB/Windows-Freigaben, SFTP), **Chromium** (+ **Claude & Gemini Web-App**), **GParted**, **Clonezilla Native**, **Mousepad**, **LXRandR**, **Screenshot**, haZii-Dotfiles-Terminal (**Starship** Catppuccin Mocha + Nerd Font) sowie umfassender **WLAN-, LAN- & Smartphone-USB-Tethering**-Unterstützung (`wireless-regdb`, `rfkill`, `usbmuxd`, `nm-applet`, `nmtui`). |
 
-pytest -v
-ruff check .
+---
+
+## 🖼️ Oberfläche
+
+Dunkles Design im einheitlichen haZii-Stil (`#0A0A0F` · `#06060A` · `#12121A` · `#00D4FF`) mit gebündelten `Inter`- & `JetBrains Mono`-Schriften, klappbarer `// KONSOLE`, Schnellsuche (**Strg+K**) und globalem **Testmodus (Dry-Run)** in der Fußzeile.
+
+<div align="center">
+  <img src="docs/screenshot-dashboard.png" alt="ResZii Studio — Dashboard mit Live-Systemstatus, RAM/ZRAM-Telemetrie und Konsole" width="100%">
+  <br>
+  <sub><b>ResZii Studio Dashboard.</b> Live-Systemstatus, erkannte Datenträger, RAM/ZRAM-Telemetrie, Claude-Account-Status und mitlaufende Konsole.</sub>
+</div>
+
+<br>
+
+<div align="center">
+  <img src="docs/screenshot-clonezilla.png" alt="ResZii Studio — Clonezilla & Partclone System-Image" width="49%">
+  &nbsp;
+  <img src="docs/screenshot-library.png" alt="ResZii Studio — Durchsuchbare Befehls-Bibliothek mit Risiko-Badges" width="49%">
+  <br>
+  <sub><b>Links:</b> Clonezilla-/Partclone-Engine mit Laufwerkstabelle &amp; Image-Explorer. &nbsp;·&nbsp; <b>Rechts:</b> Integrierte Befehls-Bibliothek mit Suche, Erklärungen &amp; sicherer Terminal-Übernahme.</sub>
+</div>
+
+<br>
+
+Sieben Arbeitsbereiche in fünf Gruppen, jederzeit erreichbar über die Seitenleiste oder **Strg+K**:
+
+```text
+// ÜBERSICHT     Dashboard · Hardware & SMART
+// SICHERUNG     Datei-Sync (rsync) · System-Image (Clonezilla)
+// INTELLIGENZ   AI Commander (Claude-Account oder optional API-Key)
+// RETTUNG       Systemrettung (GRUB/EFI · Passwort-Reset · ddrescue · nwipe)
+// WERKZEUG      Befehls-Bibliothek · Terminal
 ```
 
-## ISO bauen & in QEMU testen
+---
+
+## 🖥️ Desktop & KI-Werkzeuge
+
+Nach dem Booten in die Standard-Session (**ResZii Desktop**) stehen wie bei Rescuezilla alle wichtigen Werkzeuge direkt auf dem Desktop, im Startmenü und in der Taskleiste bereit:
+
+- **Desktop-Icons:** `ResZii Studio` · `Claude Rescue CLI` · `Antigravity CLI (agy)` · `Clonezilla Native` · `GParted` · `Datei-Explorer` · `Chromium Browser` · `Claude Web-App` · `Gemini Web-App` · `Mousepad` · `Terminal` *(eingesteckte USB-Laufwerke erscheinen automatisch direkt auf dem Desktop)*.
+- **Taskleiste & Startmenü:** Netzwerk-/WLAN-Tray (`nm-applet`), `Befehls-Hilfe`, `Bildschirm & Auflösung (LXRandR)`, `Screenshot`, `Netzwerk & WLAN`, Neustarten & Herunterfahren.
+- **Terminal-Optik (`haZiinstinct/dotfiles`):** `xfce4-terminal` in Catppuccin Mocha, `JetBrainsMono Nerd Font`, `Starship` Powerline-Prompt, `eza`, `bat`, `fzf`, `zoxide`, `ripgrep`, plus die Kurz-Aliase `cc` (`claude`), `ag` (`agy`), `hilfe` (`reszii-help`) und `disks`.
+- **Netzwerk & Internet out-of-the-box:** Intel-, Realtek-, Atheros-, Broadcom- & MediaTek-Firmware, `wireless-regdb` (5/6 GHz & Wi-Fi 6/6E), automatisches `rfkill unblock wifi`, `NetworkManager` ohne `ifupdown`-Konflikt sowie **iPhone- & Android-USB-Tethering** (`usbmuxd`).
+
+---
+
+## 🚀 Loslegen
+
+### 1. Bootbaren USB-Stick erstellen
+
+- **Ventoy (empfohlen):** `reszii-1.0.0-amd64.iso` einfach direkt auf den Ventoy-Stick kopieren — fertig (`loopback.cfg` ist enthalten).
+- **Rufus (Windows):** ISO auswählen und im **DD-Abbild-Modus** schreiben.
+- **balenaEtcher / `dd` (Linux/macOS):** ISO direkt auf das USB-Blockgerät schreiben.
+
+Prüfsumme vor dem Schreiben abgleichen:
+
+```powershell
+# Windows (PowerShell):
+Get-FileHash .\reszii-1.0.0-amd64.iso -Algorithm SHA256
+```
+
+### 2. Boot-Modi im Startmenü (UEFI & Legacy BIOS)
+
+| Boot-Eintrag | Einsatz |
+| --- | --- |
+| **ResZii Standard** | Normaler Live-Start ab ~2 GB RAM. |
+| **ResZii To RAM (`toram`)** | Lädt das gesamte System in den Arbeitsspeicher (~4 GB RAM empfohlen) — **der USB-Stick wird automatisch ausgehängt und kann abgezogen werden** (z. B. um den Port für eine Backup-Platte freizugeben). |
+| **ResZii Persistence (LUKS)** | Nutzt eine verschlüsselte LUKS-Persistenz-Partition auf dem Stick (WLAN-Profile, SSH-Keys & Claude-/Google-Logins bleiben über Neustarts gespeichert). |
+| **ResZii Safe Graphics (`nomodeset`)** | Fallback bei widerspenstigen Grafikkarten. |
+
+### 3. LightDM-Sessions beim Anmelden
+
+Benutzer: `reszii` (1-Klick-Login ohne Passwort in LightDM · SSH-Passwort: `reszii`)
+
+1. **ResZii Desktop (Standard)** — vollständiger dunkler Desktop + `ResZii Studio` Autostart.
+2. **Clonezilla Native** — direkt ins originale Vollbild-Clonezilla (`sudo clonezilla`).
+3. **ResZii Rescue Shell** — Vollbild-Terminal mit `tmux`, `claude`, `agy`, `reszii-cli`, `hilfe` & aktivem SSH-Server.
+
+---
+
+## 🛡️ Sicherheit & Datenintegrität
+
+Ein Rettungssystem, das Partitionen schreibt oder zurückspielt, darf keine stillen Fehler machen:
+
+- **Pre-Flight-Sperren:** Blockiert identische/überlappende Geräte (`/dev/sda` vs. `/dev/sda1`), Selbst-Imaging auf die Quelldisk, schreibgeschützte Ziele, `rsync`-Rekursion und destruktive Zugriffe auf den aktiven Live-USB-Stick (außer bei `toram`).
+- **Kryptografisches Safety-Gate:** Jede schreibende Aktion erfordert eine explizite Freigabe mit Gerätemodell, Seriennummer, Größe und Befehls-Vorschau; destruktive Aktionen verlangen eine doppelte Bestätigung.
+- **Verifizierte Backups & Restores:** Clonezilla-Images werden standardmäßig nach dem Sichern geprüft (`chkimg`), und vor jedem Restore prüft Clonezilla die Image-Integrität (kein `-scr`).
+- **USB- & Windows-Sicherheit:** `FAT_SAFE_FLAGS` für FAT32/exFAT, automatisches `SAM.reszii.bak` vor `chntpw`, Ablehnung von Windows-Fast-Startup-Read-Only-Mounts, `noswap` (fremder Disk-Swap wird niemals angerührt) und `os.sync()` nach jedem abgeschlossenen Job.
+- **100 % offline & keine Telemetrie:** Einzelheiten in [SECURITY.md](SECURITY.md).
+
+> **Ohne Gewähr.** Block-Operationen, Partitionierung und Bootloader-Reparaturen greifen tief in Datenträger ein. Vor jedem Restore oder Klonvorgang Gerät, Modell und Seriennummer prüfen — und wichtige Daten immer zuerst auf ein separates Medium sichern.
+
+---
+
+## ⚠️ Bekannte Grenzen
+
+Ehrlich dokumentiert statt verschwiegen:
+
+| Bereich | Stand |
+| --- | --- |
+| **Hardware-Abdeckung** | End-to-End verifiziert in **QEMU** (UEFI OVMF → Shim → GRUB2, `toram`, alle 36 Binaries, Qt6 Studio, Live-`rsync` & Live-`partclone`/Recovery). Echte Laptop-Tests mit exotischen RAID-Controllern, Intel VMD/RST oder proprietären NVIDIA-GPUs stehen je nach Gerät an — bei Grafikproblemen hilft der Boot-Eintrag **Safe Graphics (`nomodeset`)**. |
+| **BitLocker (Windows)** | BitLocker-verschlüsselte Windows-Partitionen können nicht ohne Wiederherstellungsschlüssel gelesen oder mit `chntpw` bearbeitet werden (`dislocker` / BitLocker-Entsperrung ist für eine spätere Version geplant). |
+| **Windows Schnellstart / Ruhezustand** | Wenn Windows nicht vollständig heruntergefahren wurde, lässt Linux NTFS bewusst nur schreibgeschützt (`ro`) zu — Lesen & Sichern funktioniert, Schreiben / `chntpw` wird sicher blockiert. |
+| **KI-Nutzung & Account** | `claude` und `agy` benötigen Internet und eine Anmeldung im jeweiligen Claude- bzw. Google-Account. Im reinen RAM-Modus (`toram`) gilt der Login bis zum Neustart; dauerhaft bleibt er nur mit LUKS-Persistenz. |
+| **Lokale Größe im RAM** | Für `toram` (USB-Stick abziehbar) werden mindestens **4 GB RAM** empfohlen (bei 4 GB stehen dank Zstd-19 und ZRAM ~1,9 GiB freier RAM + ~1,9 GiB ZRAM-Swap bereit). Ab 2 GB RAM startet der Standard-Modus problemlos. |
+
+---
+
+## 🛠️ Aufbau
+
+```text
+ResZii/
+├─ reszii-core/       Zentrale Engine (rsync, Clonezilla/Partclone, ImageExplorer, PreFlight, SafetyGate, SMART, Boot, Befehls-Bibliothek)
+├─ reszii-auth/       Claude-Account- & optionales API-Profil, Fernet-Verschlüsselung, LUKS-Persistenz, reszii-login
+├─ reszii-llm/        Schlanke Claude-Provider-Schicht (ClaudeCLIProvider + optional AnthropicProvider — kein OpenAI-/Ollama-Ballast)
+├─ reszii-agent/      MCP-Tool-Registry, RescueAgent, stdio MCP-Server (reszii-mcp) & Terminal-CLI (reszii-cli)
+├─ reszii-gui/        ResZii Studio (Python 3 + PySide6 / Qt6) inkl. gebündelter Inter & JetBrains Mono OFL-Schriften
+├─ iso-build/         Debian Bookworm live-build Konfiguration (GRUB2/ISOLINUX/Ventoy, LightDM, Desktop, Dotfiles, Hooks, QEMU-Testsuite)
+├─ docs/              Banner-SVG und echte Screenshots für dieses README
+├─ tests/             Unit-, Parser-, Pre-Flight-, SafetyGate-, Engine-, Befehls-Bibliothek- & ISO-Konfigurationstests
+├─ build.sh           Reproduzierbarer ISO-Builder (nativ Linux oder --docker)
+└─ run-qemu.sh        QEMU/KVM Test-Harness (UEFI OVMF & Legacy BIOS + virtuelle Testplatten)
+```
+
+Weitere Architekturdetails stehen in [ARCHITECTURE.md](ARCHITECTURE.md).
+
+---
+
+## 🧪 Entwicklung & ISO-Build
 
 ```bash
-# 1. Hybride, Ventoy-kompatible ISO erzeugen (Linux nativ oder via Docker):
+# 1. Entwicklung & Tests lokal
+pip install pytest ruff pydantic cryptography httpx
+pip install --no-deps -e ./reszii-core -e ./reszii-auth -e ./reszii-llm -e ./reszii-agent
+pytest -v
+ruff check .
+
+# 2. Hybride, Ventoy-kompatible ISO bauen (nativ Linux oder plattformübergreifend via Docker)
 sudo ./build.sh
-# oder plattformübergreifend mit Docker:
+# oder mit Docker (Windows / macOS / Linux):
 ./build.sh --docker
 
-# 2. ISO mit UEFI (OVMF) + 2 virtuellen Test-Disks (8 GB + 12 GB) in QEMU starten:
+# 3. Gebaute ISO in QEMU testen (UEFI + 2 virtuelle Test-Disks)
 ./run-qemu.sh --ram 4G
 # Legacy BIOS testen:
 ./run-qemu.sh --bios --ram 2G
 ```
 
-## Boot-Modi & LightDM-Sessions
+Hinweise für Beiträge stehen in [CONTRIBUTING.md](CONTRIBUTING.md), Änderungen in [CHANGELOG.md](CHANGELOG.md).
 
-- **Boot-Menü**: `Standard`, `To RAM (toram – Stick abziehbar)`, `Persistence (LUKS)`, `Safe Graphics (nomodeset)`.
-- **LightDM-Sessions**: `ResZii Desktop (Standard)`, `Clonezilla Native (sudo clonezilla)`, `ResZii Rescue Shell (Claude CLI + tmux + SSH)`.
-- **100 % Offline-fähig**: Login und KI-Provider sind vollständig optional und jederzeit überspringbar.
+---
+
+## 📄 Lizenz
+
+**ResZii** steht unter der **MIT-Lizenz** — siehe [LICENSE](LICENSE).
+
+**Gebündelte Schriften:** [Inter](https://github.com/rsms/inter) und [JetBrains Mono](https://github.com/JetBrains/JetBrainsMono) unter `reszii-gui/reszii_gui/assets/fonts/` stehen unter der **SIL Open Font License 1.1** (`OFL-Inter.txt` & `OFL-JetBrainsMono.txt`). Die Live-ISO bündelt reguläre Debian-Bookworm-Pakete sowie offizielle CLI-Binaries gemäß deren jeweiligen Lizenzen.
+
+---
+
+<div align="center">
+
+Gebaut von haZii · `// code:` [**haZii.org**](https://hazii.org)
+
+</div>

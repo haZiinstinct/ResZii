@@ -1,4 +1,4 @@
-"""Tests for aicilla-auth, aicilla-llm (Claude Account CLI & Anthropic API), RescueAgent, and MCP server."""
+"""Tests for reszii-auth, reszii-llm (Claude Account CLI & Anthropic API), RescueAgent, and MCP server."""
 
 from __future__ import annotations
 
@@ -8,10 +8,10 @@ from pathlib import Path
 
 import httpx
 import pytest
-from aicilla_agent import MCPToolServer, RescueAgent
-from aicilla_auth import AuthProfile, AuthStore, ClaudeOAuthFlow
-from aicilla_core import AiCillaEngine
-from aicilla_llm import (
+from reszii_agent import MCPToolServer, RescueAgent
+from reszii_auth import AuthProfile, AuthStore, ClaudeOAuthFlow
+from reszii_core import ResZiiEngine
+from reszii_llm import (
     AnthropicProvider,
     ChatMessage,
     ClaudeCLIProvider,
@@ -149,7 +149,7 @@ def test_rescue_agent_auto_readonly_and_safety_gate_pause(tmp_path: Path) -> Non
     dst.mkdir()
 
     fx = FakeExecutor()
-    engine = AiCillaEngine(executor=fx)
+    engine = ResZiiEngine(executor=fx)
 
     scripted = ScriptedProvider(
         [
@@ -196,11 +196,11 @@ def test_rescue_agent_auto_readonly_and_safety_gate_pause(tmp_path: Path) -> Non
 
 
 def test_mcp_server_jsonrpc_protocol() -> None:
-    engine = AiCillaEngine(executor=FakeExecutor())
+    engine = ResZiiEngine(executor=FakeExecutor())
     server = MCPToolServer(engine)
 
     init_resp = server.handle_request({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}})
-    assert init_resp["result"]["serverInfo"]["name"] == "ai-cilla-mcp"
+    assert init_resp["result"]["serverInfo"]["name"] == "reszii-mcp"
 
     list_resp = server.handle_request({"jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {}})
     names = {t["name"] for t in list_resp["result"]["tools"]}

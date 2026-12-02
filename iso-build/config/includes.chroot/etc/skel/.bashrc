@@ -1,7 +1,7 @@
 # ResZii Live Rescue Shell — haZii dotfiles (Catppuccin Mocha + Starship + Claude Code)
 export STARSHIP_CONFIG="$HOME/.config/starship.toml"
 export BAT_THEME="Catppuccin Mocha"
-export AICILLA_CONFIG_DIR="/etc/aicilla/config"
+export RESZII_CONFIG_DIR="/etc/reszii/config"
 export EDITOR="nano"
 export PATH="/usr/local/bin:$HOME/.local/bin:$PATH"
 

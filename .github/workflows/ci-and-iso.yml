@@ -33,7 +33,7 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install pytest ruff pydantic cryptography httpx
-          pip install --no-deps -e ./aicilla-core -e ./aicilla-auth -e ./aicilla-llm -e ./aicilla-agent
+          pip install --no-deps -e ./reszii-core -e ./reszii-auth -e ./reszii-llm -e ./reszii-agent
 
       - name: Check bash syntax on all Linux scripts and hooks
         run: |
@@ -43,14 +43,14 @@ jobs:
             iso-build/config/hooks/live/*.hook.chroot \
             iso-build/config/hooks/normal/*.hook.binary \
             iso-build/config/includes.chroot/lib/live/config/* \
-            iso-build/config/includes.chroot/usr/local/bin/aicilla-session-* \
-            iso-build/config/includes.chroot/usr/local/sbin/aicilla-*.sh; do
+            iso-build/config/includes.chroot/usr/local/bin/reszii-session-* \
+            iso-build/config/includes.chroot/usr/local/sbin/reszii-*.sh; do
             echo "Checking $f"
             bash -n "$f"
           done
 
       - name: Run ruff
-        run: ruff check aicilla-core aicilla-auth aicilla-llm aicilla-agent aicilla-gui tests
+        run: ruff check reszii-core reszii-auth reszii-llm reszii-agent reszii-gui tests
 
       - name: Run pytest
         run: pytest -v

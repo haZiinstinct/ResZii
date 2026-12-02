@@ -1,0 +1,26 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "reszii-gui"
+version = "1.0.0"
+description = "ResZii Studio: PySide6 (Qt6) graphical rescue, rsync/Clonezilla studio, AI Rescue Commander, and embedded terminal"
+requires-python = ">=3.10"
+dependencies = [
+    "PySide6-Essentials>=6.6",
+    "reszii-core>=1.0.0",
+    "reszii-auth>=1.0.0",
+    "reszii-llm>=1.0.0",
+    "reszii-agent>=1.0.0",
+]
+
+[project.scripts]
+reszii-studio = "reszii_gui.app:main"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["reszii_gui*"]
+
+[tool.setuptools.package-data]
+reszii_gui = ["assets/fonts/*.ttf", "assets/fonts/*.txt"]

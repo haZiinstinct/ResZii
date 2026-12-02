@@ -1,0 +1,8 @@
+[Desktop Entry]
+Name=Befehls-Hilfe (Cheat-Sheet)
+Comment=Zeigt die kuratierte ResZii Befehls-Bibliothek mit deutschen Erklärungen im Terminal
+Exec=xfce4-terminal --title="ResZii Befehls-Hilfe (reszii-help)" -x bash -lc "reszii-help | less -R"
+Icon=help-contents
+Terminal=false
+Type=Application
+Categories=System;Documentation;Utility;

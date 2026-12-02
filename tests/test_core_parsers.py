@@ -1,11 +1,11 @@
-"""Unit tests for all deterministic parsers in aicilla-core."""
+"""Unit tests for all deterministic parsers in reszii-core."""
 
 from __future__ import annotations
 
 import json
 from pathlib import Path
 
-from aicilla_core import (
+from reszii_core import (
     parse_blkid_output,
     parse_clonezilla_image_dir,
     parse_dmesg_storage_errors,
@@ -202,7 +202,7 @@ def test_parse_clonezilla_image_dir(tmp_path: Path) -> None:
     (img / "nvme0n1p1.vfat-ptcl-img.zst.aa").write_bytes(b"ZSTDATA1")
     (img / "nvme0n1p2.ext4-ptcl-img.zst.aa").write_bytes(b"ZSTDATA2" * 100)
     (img / "swappt-nvme0n1p3.info").write_text('UUID="swap-uuid"\n', encoding="utf-8")
-    (img / "aicilla.description.txt").write_text("Produktiv-Backup", encoding="utf-8")
+    (img / "reszii.description.txt").write_text("Produktiv-Backup", encoding="utf-8")
 
     info = parse_clonezilla_image_dir(str(img))
     assert info.disks == ["nvme0n1"]

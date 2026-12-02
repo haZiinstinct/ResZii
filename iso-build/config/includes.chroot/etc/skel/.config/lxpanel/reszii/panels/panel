@@ -29,7 +29,7 @@ Plugin {
     item {
       name=ResZii Studio
       image=drive-harddisk
-      action=sudo env DISPLAY=:0 XAUTHORITY=/home/reszii/.Xauthority QT_X11_NO_MITSHM=1 AICILLA_CONFIG_DIR=/etc/aicilla/config reszii-studio
+      action=sudo env DISPLAY=:0 XAUTHORITY=/home/reszii/.Xauthority QT_X11_NO_MITSHM=1 RESZII_CONFIG_DIR=/etc/reszii/config reszii-studio
     }
     item {
       name=Claude Rescue CLI
@@ -42,6 +42,18 @@ Plugin {
       action=xfce4-terminal --title="Antigravity Rescue CLI (agy) — ResZii" -x bash -lc "agy; echo; read -rp 'Antigravity CLI beendet. Enter zum Schliessen...'"
     }
     item {
+      name=Clonezilla Native
+      image=drive-harddisk
+      action=xfce4-terminal --title="Clonezilla Native — ResZii" -x bash -lc "sudo clonezilla; echo; read -rp 'Clonezilla beendet. Enter zum Schliessen...'"
+    }
+    item {
+      name=Befehls-Hilfe (Cheat-Sheet)
+      image=help-contents
+      action=xfce4-terminal --title="ResZii Befehls-Hilfe" -x bash -lc "reszii-help | less -R"
+    }
+    separator {
+    }
+    item {
       name=Claude Web-App
       image=web-browser
       action=chromium --app=https://claude.ai --no-first-run
@@ -50,6 +62,31 @@ Plugin {
       name=Gemini Web-App
       image=web-browser
       action=chromium --app=https://gemini.google.com --no-first-run
+    }
+    item {
+      name=GParted (Partitionen)
+      image=gparted
+      action=sudo env DISPLAY=:0 XAUTHORITY=/home/reszii/.Xauthority gparted
+    }
+    item {
+      name=Mousepad (Texteditor)
+      image=accessories-text-editor
+      action=mousepad
+    }
+    item {
+      name=Bildschirm & Auflösung (LXRandR)
+      image=preferences-desktop-display
+      action=lxrandr
+    }
+    item {
+      name=Screenshot erstellen
+      image=applets-screenshooter
+      action=xfce4-screenshooter
+    }
+    item {
+      name=Netzwerk & WLAN
+      image=network-wireless
+      action=nm-connection-editor
     }
     separator {
     }
@@ -69,7 +106,7 @@ Plugin {
   type=launchbar
   Config {
     Button {
-      id=aicilla-studio.desktop
+      id=reszii-studio.desktop
     }
     Button {
       id=reszii-claude-cli.desktop

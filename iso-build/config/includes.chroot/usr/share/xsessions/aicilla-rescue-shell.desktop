@@ -1,7 +1,0 @@
-[Desktop Entry]
-Name=ResZii Rescue Shell (Claude CLI + tmux)
-Comment=Direkter Zugriff auf Catppuccin-Terminal & Root-Shell mit Claude Code CLI, reszii-cli, tmux & SSH
-Exec=/usr/local/bin/aicilla-session-rescue-shell
-TryExec=/usr/local/bin/aicilla-session-rescue-shell
-Type=Application
-DesktopNames=ResZii-Shell

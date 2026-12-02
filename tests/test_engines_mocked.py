@@ -5,12 +5,12 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from aicilla_core import (
-    AiCillaEngine,
+from reszii_core import (
     ClonezillaJobConfig,
     CommandExecutor,
     CommandResult,
     MountSpec,
+    ResZiiEngine,
     RsyncJobConfig,
 )
 
@@ -103,7 +103,7 @@ class FakeExecutor(CommandExecutor):
 
 def test_rsync_engine_incremental_snapshot_workflow(tmp_path: Path) -> None:
     fx = FakeExecutor()
-    engine = AiCillaEngine(executor=fx)
+    engine = ResZiiEngine(executor=fx)
 
     src = tmp_path / "home"
     src.mkdir()
@@ -138,7 +138,7 @@ def test_rsync_engine_incremental_snapshot_workflow(tmp_path: Path) -> None:
 
 def test_clonezilla_engine_ocs_sr_and_verify(tmp_path: Path) -> None:
     fx = FakeExecutor()
-    engine = AiCillaEngine(executor=fx)
+    engine = ResZiiEngine(executor=fx)
 
     # Disk-to-image savedisk
     cfg = ClonezillaJobConfig(
@@ -234,7 +234,7 @@ def test_rsync_auto_fallback_on_non_posix_destination(tmp_path: Path) -> None:
             return super().run(cmd, **kwargs)
 
     fx = FatDestExecutor()
-    engine = AiCillaEngine(executor=fx)
+    engine = ResZiiEngine(executor=fx)
     src = tmp_path / "src"
     src.mkdir()
     dst = tmp_path / "exfat_usb"
@@ -265,7 +265,7 @@ def test_rsync_auto_fallback_on_non_posix_destination(tmp_path: Path) -> None:
                 return CommandResult(cmd_list, 0, "ntfs3\n", "", 0.01)
             return super().run(cmd, **kwargs)
 
-    engine_ntfs = AiCillaEngine(executor=NtfsDestExecutor())
+    engine_ntfs = ResZiiEngine(executor=NtfsDestExecutor())
     plan_ntfs = engine_ntfs.rsync.plan_backup(cfg, run_dry_run=True)
     assert plan_ntfs.parameters["ntfs_smb_safe_mode"] is True
     assert "--modify-window=1" in plan_ntfs.commands_preview[0]
@@ -275,7 +275,7 @@ def test_rsync_auto_fallback_on_non_posix_destination(tmp_path: Path) -> None:
 
 def test_mount_manager_smb_hides_password_and_cleans_cred_file(tmp_path: Path) -> None:
     fx = FakeExecutor()
-    engine = AiCillaEngine(executor=fx)
+    engine = ResZiiEngine(executor=fx)
 
     mp = tmp_path / "nas"
     spec = MountSpec(
@@ -301,7 +301,7 @@ def test_mount_manager_smb_hides_password_and_cleans_cred_file(tmp_path: Path) -
 
 def test_rescue_toolkit_boot_repair_and_ddrescue(tmp_path: Path) -> None:
     fx = FakeExecutor()
-    engine = AiCillaEngine(executor=fx)
+    engine = ResZiiEngine(executor=fx)
 
     plan = engine.rescue.plan_repair_bootloader(
         root_partition="/dev/sda2",
@@ -348,7 +348,7 @@ def test_rescue_toolkit_boot_repair_and_ddrescue(tmp_path: Path) -> None:
                 return CommandResult(cmd_list, 0, "/dev/sda2 /mnt/win ro,relatime\n", "", 0.01)
             return super().run(cmd, **kwargs)
 
-    eng_ro = AiCillaEngine(executor=RoWinExecutor())
+    eng_ro = ResZiiEngine(executor=RoWinExecutor())
     ro_plan = eng_ro.rescue.plan_password_reset(os_type="windows", mountpoint=str(win_mp), username="Admin")
     ro_tok = eng_ro.safety_gate.approve(ro_plan.plan_id, approved_by="test")
     ro_res = eng_ro.rescue.execute_password_reset(ro_plan.plan_id, ro_tok)

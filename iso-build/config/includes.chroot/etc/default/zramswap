@@ -1,4 +1,4 @@
-# AI-Cilla zram-tools configuration: compressed RAM swap for older laptops (no disk swap!)
+# ResZii zram-tools configuration: compressed RAM swap for older laptops (no disk swap!)
 ALGO=zstd
 PERCENT=50
 PRIORITY=100

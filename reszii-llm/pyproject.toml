@@ -1,0 +1,18 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "reszii-llm"
+version = "1.0.0"
+description = "ResZii lean Claude LLMProvider layer (Claude Account CLI & optional Anthropic API)"
+requires-python = ">=3.10"
+dependencies = [
+    "httpx>=0.27",
+    "pydantic>=2.5",
+    "reszii-auth>=1.0.0",
+]
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["reszii_llm*"]

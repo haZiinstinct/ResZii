@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 320" role="img" aria-label="ResZii — Linux-Live-Rettung, Backup &amp; Klonen vom USB-Stick">
+  <defs>
+    <linearGradient id="cyan" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#00d4ff"/>
+      <stop offset="1" stop-color="#00a8cc"/>
+    </linearGradient>
+    <pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse">
+      <path d="M40 0H0V40" fill="none" stroke="#ffffff" stroke-opacity="0.025" stroke-width="1"/>
+    </pattern>
+    <radialGradient id="vignette" cx="0.5" cy="0.42" r="0.75">
+      <stop offset="0.5" stop-color="#0a0a0f" stop-opacity="0"/>
+      <stop offset="1" stop-color="#06060a" stop-opacity="0.85"/>
+    </radialGradient>
+    <radialGradient id="cyanGlow" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#00d4ff" stop-opacity="0.24"/>
+      <stop offset="1" stop-color="#00d4ff" stop-opacity="0"/>
+    </radialGradient>
+    <filter id="glow" x="-40%" y="-40%" width="180%" height="180%">
+      <feGaussianBlur stdDeviation="5" result="b"/>
+      <feMerge>
+        <feMergeNode in="b"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+  </defs>
+
+  <!-- haZii Obsidian Canvas + Micro-Grid + Vignette -->
+  <rect width="1200" height="320" rx="24" fill="#0a0a0f"/>
+  <rect width="1200" height="320" rx="24" fill="url(#grid)"/>
+  <rect width="1200" height="320" rx="24" fill="url(#vignette)"/>
+  <rect x="1" y="1" width="1198" height="318" rx="23" fill="none" stroke="#ffffff" stroke-opacity="0.08"/>
+  <ellipse cx="600" cy="122" rx="355" ry="120" fill="url(#cyanGlow)"/>
+
+  <!-- MOTIF: Rescue Shield & Drive Pulse -->
+  <g filter="url(#glow)" stroke="#00d4ff" fill="none" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M600 42 L646 58 V100 C646 130 625 152 600 162 C575 152 554 130 554 100 V58 Z" stroke-opacity="0.62"/>
+    <rect x="577" y="88" width="46" height="24" rx="5" stroke-opacity="0.5"/>
+    <circle cx="587" cy="100" r="2.8" fill="#00d4ff" stroke="none" fill-opacity="0.9"/>
+    <line x1="597" y1="100" x2="615" y2="100" stroke-opacity="0.7"/>
+    <path d="M588 74 L600 66 L612 74" stroke-opacity="0.55"/>
+    <circle cx="600" cy="162" r="3.5" fill="#00d4ff" stroke="none" fill-opacity="0.95"/>
+  </g>
+
+  <!-- Wordmark: Res Z ii -->
+  <g filter="url(#glow)">
+    <text x="600" y="232" text-anchor="middle" font-family="'JetBrains Mono','Consolas',monospace" font-weight="700" font-size="84" letter-spacing="-2" fill="#00d4ff">Res<tspan fill="#f8fafc">Z</tspan>ii</text>
+  </g>
+
+  <!-- Signature Cyan Divider Bar -->
+  <rect x="470" y="250" width="260" height="4" rx="2" fill="url(#cyan)" filter="url(#glow)"/>
+
+  <!-- Tagline & Mono Meta -->
+  <text x="600" y="284" text-anchor="middle" font-family="'Inter','Segoe UI',system-ui,sans-serif" font-size="21" fill="#e2e8f0">Linux-Live-Rettung, Backup &amp; Klonen vom USB-Stick</text>
+  <text x="600" y="308" text-anchor="middle" font-family="'JetBrains Mono','Consolas',monospace" font-size="14" fill="#00d4ff" fill-opacity="0.85" letter-spacing="0.5">// debian bookworm · rsync · clonezilla · claude cli · agy · offline-first</text>
+</svg>

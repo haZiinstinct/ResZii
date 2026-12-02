@@ -1,0 +1,12 @@
+[Unit]
+Description=ResZii To-RAM USB Boot Medium Auto-Unmount
+After=local-fs.target systemd-user-sessions.service
+ConditionKernelCommandLine=toram
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/reszii-toram-unmount.sh
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

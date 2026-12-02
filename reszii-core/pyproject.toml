@@ -1,0 +1,19 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "reszii-core"
+version = "1.0.0"
+description = "ResZii Core Engine: rsync incremental backup, Clonezilla/partclone imaging, storage inspection, pre-flight checks, and safety gate"
+requires-python = ">=3.10"
+dependencies = [
+    "pydantic>=2.5",
+]
+
+[project.scripts]
+reszii-help = "reszii_core.command_library:cli_main"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["reszii_core*"]

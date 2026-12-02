@@ -1,4 +1,4 @@
-# Reproducible Debian live-build container for building AI-Cilla V1 ISO on Linux / WSL2 / Docker Desktop
+# Reproducible Debian live-build container for building ResZii V1 ISO on Linux / WSL2 / Docker Desktop
 FROM debian:bookworm
 
 ENV DEBIAN_FRONTEND=noninteractive

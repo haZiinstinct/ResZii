@@ -1,4 +1,4 @@
-# Project-wide gitignore for AI-Cilla
+# Project-wide gitignore for ResZii
 __pycache__/
 *.py[cod]
 *$py.class
