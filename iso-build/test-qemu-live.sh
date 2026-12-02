@@ -11,7 +11,7 @@ apt-get update -qq
 apt-get install -y -qq --no-install-recommends \
     qemu-system-x86 qemu-utils ovmf xorriso sshpass openssh-client >/dev/null
 
-ISO="${RESZII_ISO:-/workspace/iso-build/out/reszii-1.0.0-amd64.iso}"
+ISO="${RESZII_ISO:-/workspace/iso-build/out/reszii-1.1.0-amd64.iso}"
 mkdir -p /tmp/boot
 xorriso -osirrox on -indev "$ISO" \
     -extract /live/vmlinuz /tmp/boot/vmlinuz \

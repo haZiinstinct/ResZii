@@ -57,7 +57,7 @@ class MCPToolServer:
             return {
                 "protocolVersion": self.PROTOCOL_VERSION,
                 "capabilities": {"tools": {}},
-                "serverInfo": {"name": "reszii-mcp", "version": "1.0.0"},
+                "serverInfo": {"name": "reszii-mcp", "version": "1.1.0"},
             }
         if method == "ping":
             return {}

@@ -2,7 +2,7 @@
 
 Alle nennenswerten Änderungen an **ResZii** werden in dieser Datei dokumentiert.
 
-## [Unveröffentlicht] – Audit & Härtung
+## [1.1.0] – 2026-12-03 – Audit & Härtung
 
 ### Neu
 - **Bluetooth** für Mäuse und Tastaturen: `bluez`, `blueman` (Tray-Symbol im Desktop), `bluez-firmware`, Dienst aktiv, Adapter wird beim Boot entsperrt, Kopplungen bleiben mit LUKS-Persistenz erhalten.
