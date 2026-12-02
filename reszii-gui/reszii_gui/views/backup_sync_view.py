@@ -50,6 +50,7 @@ class BackupSyncView(QWidget):
         self.engine = engine
         self._active_worker: JobExecutionWorker | None = None
         self._aux_worker: CallableWorker | None = None
+        self._plan_worker: CallableWorker | None = None
         self._mounted_explorer_session_id: str | None = None
         self._dry_run_forced = False
         self._build_ui()
@@ -455,21 +456,57 @@ class BackupSyncView(QWidget):
             )
             self._run_rsync_dry_run()
             return
-        try:
-            plan = self.engine.rsync.plan_backup(cfg, run_dry_run=True)
-        except Exception as exc:
-            self._emit_log(f"rsync Pre-Flight-Fehler: {exc}", "err")
-            QMessageBox.critical(self, "Pre-Flight / Dry-Run Fehler", str(exc))
-            return
 
-        dlg = SafetyGateDialog(self.engine.safety_gate, plan, parent=self)
-        if dlg.exec() and dlg.approval_token:
-            token = dlg.approval_token
-            self._emit_log(f"Safety-Gate freigegeben ({plan.plan_id}): Starte rsync-Backup.", "ok")
-            self._start_job_worker(
-                lambda **kw: self.engine.rsync.execute_plan(plan.plan_id, token, **kw),
-                "rsync-Backup läuft…",
-            )
+        def _approve(plan) -> None:
+            dlg = SafetyGateDialog(self.engine.safety_gate, plan, parent=self)
+            if dlg.exec() and dlg.approval_token:
+                token = dlg.approval_token
+                self._emit_log(f"Safety-Gate freigegeben ({plan.plan_id}): Starte rsync-Backup.", "ok")
+                self._start_job_worker(
+                    lambda **kw: self.engine.rsync.execute_plan(plan.plan_id, token, **kw),
+                    "rsync-Backup läuft…",
+                )
+
+        # The dry run walks the whole source tree: minutes on large disks, so never on the GUI thread
+        self._plan_async(
+            lambda: self.engine.rsync.plan_backup(cfg, run_dry_run=True),
+            _approve,
+            "Pre-Flight & Dry-Run laufen…",
+            "Pre-Flight / Dry-Run Fehler",
+        )
+
+    def _plan_async(self, plan_fn, on_plan, status_label: str, error_title: str) -> None:
+        """Build an ActionPlan in a worker thread and hand it to `on_plan` on the GUI thread."""
+        if self._plan_worker is not None and self._plan_worker.isRunning():
+            QMessageBox.information(self, "Planung läuft", "Die Prüfung läuft bereits. Bitte einen Moment warten.")
+            return
+        if write_job_running():
+            QMessageBox.warning(self, "Job aktiv", "Es läuft bereits eine Aufgabe. Bitte warten oder abbrechen.")
+            return
+        self.lbl_phase.setText(status_label)
+        self.progress_bar.setRange(0, 0)  # indeterminate while planning
+        self.busy_changed.emit(True, status_label)
+
+        def _idle() -> None:
+            self.progress_bar.setRange(0, 100)
+            self.progress_bar.setValue(0)
+            self.lbl_phase.setText("Bereit")
+            self.busy_changed.emit(False, "Bereit")
+
+        def _done(plan) -> None:
+            _idle()
+            on_plan(plan)
+
+        def _failed(err: str) -> None:
+            _idle()
+            msg = err.splitlines()[0]
+            self._emit_log(f"Planung abgebrochen: {msg}", "err")
+            QMessageBox.critical(self, error_title, msg)
+
+        self._plan_worker = CallableWorker(plan_fn)
+        self._plan_worker.finished_ok.connect(_done)
+        self._plan_worker.failed.connect(_failed)
+        self._plan_worker.start()
 
     def refresh_drives(self) -> None:
         self._aux_worker = CallableWorker(self.engine.storage.inspect)
@@ -526,20 +563,24 @@ class BackupSyncView(QWidget):
             verify_after_save=self.cz_verify.isChecked(),
             rescue_mode=self.cz_rescue.isChecked(),
         )
-        try:
-            plan = self.engine.clonezilla.plan_job(cfg)
-        except Exception as exc:  # e.g. invalid image name
-            self._emit_log(f"Clonezilla-Planung abgebrochen: {exc}", "err")
-            QMessageBox.critical(self, "Clonezilla-Job nicht möglich", str(exc))
-            return
-        dlg = SafetyGateDialog(self.engine.safety_gate, plan, parent=self)
-        if dlg.exec() and dlg.approval_token:
-            token = dlg.approval_token
-            self._emit_log(f"Safety-Gate freigegeben ({plan.plan_id}): Starte Clonezilla-Job.", "ok")
-            self._start_job_worker(
-                lambda **kw: self.engine.clonezilla.execute_plan(plan.plan_id, token, **kw),
-                f"Clonezilla ({cfg.mode}) läuft…",
-            )
+
+        def _approve(plan) -> None:
+            dlg = SafetyGateDialog(self.engine.safety_gate, plan, parent=self)
+            if dlg.exec() and dlg.approval_token:
+                token = dlg.approval_token
+                self._emit_log(f"Safety-Gate freigegeben ({plan.plan_id}): Starte Clonezilla-Job.", "ok")
+                self._start_job_worker(
+                    lambda **kw: self.engine.clonezilla.execute_plan(plan.plan_id, token, **kw),
+                    f"Clonezilla ({cfg.mode}) läuft…",
+                )
+
+        # Errors such as an invalid image name surface through the worker's failed signal
+        self._plan_async(
+            lambda: self.engine.clonezilla.plan_job(cfg),
+            _approve,
+            "Pre-Flight-Prüfung läuft…",
+            "Clonezilla-Job nicht möglich",
+        )
 
     def _verify_clonezilla_image(self) -> None:
         img_dir = QFileDialog.getExistingDirectory(self, "Clonezilla-Image-Verzeichnis zum Prüfen wählen")
