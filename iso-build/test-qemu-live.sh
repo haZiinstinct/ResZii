@@ -284,6 +284,40 @@ print('LIVE_CANCEL_KILLS_TREE_OK')
 "
 sudo umount /tmp/vda1_mnt
 
+echo "--- [16] SLIM IMAGE, PINNED TOOLS & TERMINAL TTY ---"
+starship --version | head -n 1
+fc-list | grep -qi "JetBrainsMono Nerd Font"
+for pkg in firmware-iwlwifi firmware-realtek firmware-atheros firmware-brcm80211 firmware-misc-nonfree firmware-bnx2x; do
+    dpkg -s "$pkg" >/dev/null 2>&1 || { echo "MISSING FIRMWARE: $pkg"; exit 1; }
+done
+! dpkg -s firmware-nvidia-gsp >/dev/null 2>&1
+! dpkg -s firmware-netronome >/dev/null 2>&1
+test -f /usr/share/doc/bash/copyright
+test ! -d /usr/share/locale/fr
+test -d /usr/share/locale/de
+ls /lib/firmware/iwlwifi-* >/dev/null
+echo "SLIM_IMAGE_OK"
+QT_QPA_PLATFORM=offscreen SHELL=/bin/bash /opt/reszii-venv/bin/python -c "
+import sys, time
+from PySide6.QtWidgets import QApplication
+from reszii_gui.views.terminal_view import TerminalView
+app = QApplication(sys.argv)
+view = TerminalView()
+view.resize(1000, 600)
+view.show()
+def pump(sec):
+    end = time.time() + sec
+    while time.time() < end:
+        app.processEvents(); time.sleep(0.02)
+    return view.output.toPlainText()
+pump(3)
+view.send_command('tty; sleep 300 & jobs; kill %1')
+text = pump(4)
+view.stop_shell()
+assert '/dev/pts/' in text and 'Running' in text and 'no job control' not in text, text
+print('LIVE_TERMINAL_TTY_OK')
+"
+
 echo "=== ALL IN-GUEST LIVE TESTS PASSED 100%! ==="
 GUEST_EOF
 
