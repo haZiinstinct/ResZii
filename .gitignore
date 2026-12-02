@@ -1,0 +1,21 @@
+# Project-wide gitignore for AI-Cilla
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.eggs/
+dist/
+build/
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+*.iso
+*.iso.sha256
+*.qcow2
+*.raw
+iso-build/work/
+iso-build/out/
+iso-build/cache/
+reference/
+.env

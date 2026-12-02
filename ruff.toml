@@ -1,0 +1,11 @@
+target-version = "py310"
+line-length = 120
+
+[lint]
+select = ["E", "F", "I", "UP", "B", "SIM", "RUF", "PLW", "PLC"]
+ignore = [
+    "E501",   # long descriptive German UI/prompt strings
+    "SIM105", # explicit try/except OSError readability
+    "RUF001", # intentional German en-dash typography in UI labels
+    "PLW2901",
+]

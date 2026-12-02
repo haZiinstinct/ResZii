@@ -1,0 +1,72 @@
+#!/bin/bash
+# AI-Cilla live-build chroot hook: install Python packages, harden services, configure LightDM PAM
+set -euo pipefail
+
+echo "[AI-Cilla Hook] Konfiguriere Ausführungsrechte & Sudoers..."
+chmod 0440 /etc/sudoers.d/90-aicilla-live
+chmod +x /usr/local/bin/aicilla-session-*
+chmod +x /usr/local/sbin/aicilla-*.sh
+chmod +x /lib/live/config/0035-aicilla-user-setup
+
+echo "[AI-Cilla Hook] Konfiguriere Locales (de_DE.UTF-8 & en_US.UTF-8)..."
+sed -i 's/^# *\(de_DE.UTF-8 UTF-8\)/\1/' /etc/locale.gen || true
+sed -i 's/^# *\(en_US.UTF-8 UTF-8\)/\1/' /etc/locale.gen || true
+locale-gen || true
+
+echo "[AI-Cilla Hook] Installiere AI-Cilla Python-Module in /opt/aicilla-venv..."
+python3 -m venv /opt/aicilla-venv
+/opt/aicilla-venv/bin/pip install --no-cache-dir --upgrade pip setuptools wheel
+
+if [ -d /opt/aicilla-src ]; then
+    /opt/aicilla-venv/bin/pip install --no-cache-dir \
+        /opt/aicilla-src/aicilla-core \
+        /opt/aicilla-src/aicilla-auth \
+        /opt/aicilla-src/aicilla-llm \
+        /opt/aicilla-src/aicilla-agent \
+        /opt/aicilla-src/aicilla-gui
+    rm -rf /opt/aicilla-src
+fi
+
+for bin_name in aicilla-studio aicilla-cli aicilla-login aicilla-mcp; do
+    if [ -x "/opt/aicilla-venv/bin/${bin_name}" ]; then
+        ln -sf "/opt/aicilla-venv/bin/${bin_name}" "/usr/local/bin/${bin_name}"
+    fi
+done
+
+echo "[AI-Cilla Hook] Erstelle Clonezilla Standard-Repository & Persistenz-Zielpfade..."
+mkdir -p /home/partimag /etc/aicilla/config /etc/NetworkManager/system-connections /root/.ssh
+chmod 0700 /etc/aicilla/config /root/.ssh
+
+echo "[AI-Cilla Hook] Konfiguriere LightDM PAM für 1-Klick Multi-Session-Login (nopasswdlogin)..."
+if ! getent group nopasswdlogin >/dev/null; then
+    groupadd -r nopasswdlogin
+fi
+if [ -f /etc/pam.d/lightdm ] && ! grep -q "nopasswdlogin" /etc/pam.d/lightdm; then
+    sed -i '1i auth sufficient pam_succeed_if.so user ingroup nopasswdlogin' /etc/pam.d/lightdm
+fi
+
+echo "[AI-Cilla Hook] Aktiviere Systemd-Dienste & Rescue-Härtung..."
+systemctl enable lightdm.service || true
+systemctl enable NetworkManager.service || true
+systemctl enable zramswap.service || true
+systemctl enable ssh.service || true
+systemctl enable aicilla-toram-unmount.service || true
+systemctl enable aicilla-disable-disk-swap.service || true
+
+# Mask systemd-timesyncd to avoid altering hardware clock during forensic/Windows rescue (Rescuezilla best practice)
+systemctl mask systemd-timesyncd.service || true
+
+# Faster boot/shutdown timeouts (10s instead of 90s)
+mkdir -p /etc/systemd/system.conf.d
+cat << 'EOF' > /etc/systemd/system.conf.d/50-aicilla-timeouts.conf
+[Manager]
+DefaultTimeoutStartSec=10s
+DefaultTimeoutStopSec=10s
+EOF
+
+# Rebuild initramfs so cryptsetup + live-boot + zram modules are cleanly included
+update-initramfs -u -k all || true
+
+# Clean caches to keep ISO compact (~1.2-1.6 GB)
+rm -rf /root/.cache /tmp/* /var/tmp/*
+apt-get clean

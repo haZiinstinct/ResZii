@@ -1,0 +1,7 @@
+[Desktop Entry]
+Name=AI-Cilla Rescue Shell
+Comment=Direkter Zugriff auf eine Root-Shell mit aicilla-cli, tmux und SSH-Server
+Exec=/usr/local/bin/aicilla-session-rescue-shell
+TryExec=/usr/local/bin/aicilla-session-rescue-shell
+Type=Application
+DesktopNames=AI-Cilla-Shell

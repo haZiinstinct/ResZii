@@ -1,0 +1,133 @@
+"""Validation tests for ISO live-build config, boot modes, LightDM sessions, hardening, and GUI AST syntax."""
+
+from __future__ import annotations
+
+import ast
+from pathlib import Path
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+
+
+def test_required_iso_packages_and_firmware_present() -> None:
+    pkg_file = REPO_ROOT / "iso-build/config/package-lists/aicilla.list.chroot"
+    pkgs = {
+        line.strip()
+        for line in pkg_file.read_text(encoding="utf-8").splitlines()
+        if line.strip() and not line.strip().startswith("#")
+    }
+    required = {
+        "clonezilla",
+        "partclone",
+        "fsarchiver",
+        "rsync",
+        "rclone",
+        "borgbackup",
+        "zstd",
+        "pigz",
+        "gparted",
+        "parted",
+        "gdisk",
+        "dosfstools",
+        "ntfs-3g",
+        "btrfs-progs",
+        "xfsprogs",
+        "e2fsprogs",
+        "lvm2",
+        "mdadm",
+        "cryptsetup",
+        "cryptsetup-initramfs",
+        "gddrescue",
+        "testdisk",
+        "smartmontools",
+        "nvme-cli",
+        "efibootmgr",
+        "grub-efi-amd64-bin",
+        "grub-pc-bin",
+        "os-prober",
+        "chntpw",
+        "nwipe",
+        "zram-tools",
+        "network-manager",
+        "openssh-server",
+        "cifs-utils",
+        "nfs-common",
+        "sshfs",
+        "wireguard-tools",
+        "openvpn",
+        "shim-signed",
+        "grub-efi-amd64-signed",
+        # Critical laptop firmware & locale support from audit
+        "firmware-iwlwifi",
+        "firmware-realtek",
+        "firmware-brcm80211",
+        "firmware-amd-graphics",
+        "firmware-misc-nonfree",
+        "locales",
+        "keyboard-configuration",
+    }
+    missing = required - pkgs
+    assert not missing, f"Fehlende Pflichtpakete: {missing}"
+
+
+def test_boot_menus_and_binary_hook_have_all_four_modes() -> None:
+    for rel in [
+        "iso-build/config/bootloaders/grub-pc/grub.cfg",
+        "iso-build/config/bootloaders/grub-efi/grub.cfg",
+        "iso-build/config/bootloaders/isolinux/live.cfg.in",
+        "iso-build/config/hooks/normal/0200-aicilla-boot-menus.hook.binary",
+    ]:
+        content = (REPO_ROOT / rel).read_text(encoding="utf-8")
+        assert "toram" in content, rel
+        assert "persistence" in content, rel
+        assert "persistence-encryption=luks" in content, rel
+        assert "nomodeset" in content, rel
+
+    iso_tpl = (REPO_ROOT / "iso-build/config/bootloaders/isolinux/live.cfg.in").read_text(encoding="utf-8")
+    assert "@LINUX@" in iso_tpl
+    assert "@INITRD@" in iso_tpl
+    assert not (REPO_ROOT / "iso-build/config/bootloaders/isolinux/live.cfg").exists()
+
+    loopback = (REPO_ROOT / "iso-build/config/includes.binary/boot/grub/loopback.cfg").read_text(encoding="utf-8")
+    assert "grub.cfg" in loopback
+
+
+def test_lightdm_three_sessions_and_pam_hardening() -> None:
+    xsessions = REPO_ROOT / "iso-build/config/includes.chroot/usr/share/xsessions"
+    bins = REPO_ROOT / "iso-build/config/includes.chroot/usr/local/bin"
+
+    for session_name, bin_name in [
+        ("aicilla-desktop.desktop", "aicilla-session-desktop"),
+        ("aicilla-clonezilla.desktop", "aicilla-session-clonezilla"),
+        ("aicilla-rescue-shell.desktop", "aicilla-session-rescue-shell"),
+    ]:
+        desktop = xsessions / session_name
+        launcher = bins / bin_name
+        assert desktop.is_file(), f"Session fehlt: {desktop}"
+        assert launcher.is_file(), f"Launcher fehlt: {launcher}"
+        assert bin_name in desktop.read_text(encoding="utf-8")
+
+    # Audit regression guards
+    assert "xhost +SI:localuser:root" in (bins / "aicilla-session-desktop").read_text(encoding="utf-8")
+    assert "--disable-server" in (bins / "aicilla-session-clonezilla").read_text(encoding="utf-8")
+    assert "--disable-server" in (bins / "aicilla-session-rescue-shell").read_text(encoding="utf-8")
+    assert (REPO_ROOT / "iso-build/config/includes.chroot/usr/share/applications/aicilla-studio.desktop").is_file()
+    assert (REPO_ROOT / "iso-build/config/includes.chroot/lib/live/config/0035-aicilla-user-setup").is_file()
+
+    hook = (REPO_ROOT / "iso-build/config/hooks/live/0100-install-aicilla.hook.chroot").read_text(encoding="utf-8")
+    assert "pam_succeed_if.so user ingroup nopasswdlogin" in hook
+
+    build_sh = (REPO_ROOT / "build.sh").read_text(encoding="utf-8")
+    assert "/usr/share/live/build/bootloaders/*" in build_sh
+    assert "xorriso -indev" in build_sh
+
+
+def test_all_python_files_parse_cleanly() -> None:
+    py_files = [
+        p
+        for p in REPO_ROOT.rglob("*.py")
+        if "reference" not in p.parts and ".venv" not in p.parts
+    ]
+    assert len(py_files) >= 20
+    for path in py_files:
+        source = path.read_text(encoding="utf-8")
+        ast.parse(source, filename=str(path))

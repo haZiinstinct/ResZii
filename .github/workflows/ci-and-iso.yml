@@ -1,0 +1,85 @@
+name: AI-Cilla CI & ISO Build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      build_iso:
+        description: "Build full Debian live-build hybrid ISO"
+        required: true
+        default: true
+        type: boolean
+      fast_build:
+        description: "Use Zstd level 1 (faster test build)"
+        required: true
+        default: true
+        type: boolean
+
+jobs:
+  lint-and-test:
+    name: Python Tests, Ruff & Bash Syntax
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install pytest ruff pydantic cryptography httpx
+          pip install --no-deps -e ./aicilla-core -e ./aicilla-auth -e ./aicilla-llm -e ./aicilla-agent
+
+      - name: Check bash syntax on all Linux scripts and hooks
+        run: |
+          for f in \
+            build.sh \
+            run-qemu.sh \
+            iso-build/config/hooks/live/*.hook.chroot \
+            iso-build/config/hooks/normal/*.hook.binary \
+            iso-build/config/includes.chroot/lib/live/config/* \
+            iso-build/config/includes.chroot/usr/local/bin/aicilla-session-* \
+            iso-build/config/includes.chroot/usr/local/sbin/aicilla-*.sh; do
+            echo "Checking $f"
+            bash -n "$f"
+          done
+
+      - name: Run ruff
+        run: ruff check aicilla-core aicilla-auth aicilla-llm aicilla-agent aicilla-gui tests
+
+      - name: Run pytest
+        run: pytest -v
+
+  build-iso:
+    name: Build & Verify Hybrid ISO (UEFI Secure Boot + Legacy BIOS)
+    needs: lint-and-test
+    if: github.event_name == 'workflow_dispatch' && inputs.build_iso == true
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Free disk space on runner for live-build
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android || true
+          df -h
+
+      - name: Build hybrid ISO via Docker live-build container
+        env:
+          FAST_BUILD: ${{ inputs.fast_build && '1' || '0' }}
+        run: |
+          chmod +x build.sh run-qemu.sh
+          ./build.sh --docker
+
+      - name: Upload ISO & SHA256 artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ai-cilla-iso
+          path: |
+            iso-build/out/ai-cilla-*.iso
+            iso-build/out/ai-cilla-*.iso.sha256
+          retention-days: 7

@@ -1,0 +1,10 @@
+// Allow local AI-Cilla live user in sudo group to run rescue GUI tools seamlessly
+polkit.addRule(function(action, subject) {
+    if ((action.id == "org.gnome.gparted" ||
+         action.id.indexOf("org.aicilla.") === 0 ||
+         action.id == "org.freedesktop.NetworkManager.network-control") &&
+        subject.active == true && subject.local == true &&
+        subject.isInGroup("sudo")) {
+        return polkit.Result.YES;
+    }
+});

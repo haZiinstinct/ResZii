@@ -1,0 +1,20 @@
+#!/bin/bash
+# LightDM Session 2: Clonezilla Native (Fullscreen TUI without Desktop Overhead)
+set -e
+
+xsetroot -solid "#000000" || true
+openbox &
+OB_PID=$!
+sleep 0.4
+
+# IMPORTANT: --disable-server ensures xfce4-terminal stays in the foreground and does not fork!
+xfce4-terminal \
+    --disable-server \
+    --fullscreen \
+    --hide-menubar \
+    --hide-toolbar \
+    --hide-scrollbar \
+    --title="Clonezilla Native - AI-Cilla" \
+    -x bash -c 'sudo clonezilla; echo; read -rp "Clonezilla beendet. Enter zum Zurueckkehren zum Login..."'
+
+kill "$OB_PID" 2>/dev/null || true

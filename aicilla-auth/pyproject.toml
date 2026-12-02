@@ -1,0 +1,21 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "aicilla-auth"
+version = "1.0.0"
+description = "AI-Cilla optional authentication, encrypted credential storage, Claude OAuth flow, and persistence integration"
+requires-python = ">=3.10"
+dependencies = [
+    "cryptography>=42.0",
+    "httpx>=0.27",
+    "pydantic>=2.5",
+]
+
+[project.scripts]
+aicilla-login = "aicilla_auth.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["aicilla_auth*"]
