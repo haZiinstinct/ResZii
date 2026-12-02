@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import ast
+import re
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
@@ -92,8 +93,6 @@ def test_required_iso_packages_and_firmware_present() -> None:
 
 def test_boot_menus_and_binary_hook_have_all_four_modes() -> None:
     for rel in [
-        "iso-build/config/bootloaders/grub-pc/grub.cfg",
-        "iso-build/config/bootloaders/grub-efi/grub.cfg",
         "iso-build/config/bootloaders/syslinux_common/live.cfg.in",
         "iso-build/config/hooks/normal/0200-reszii-boot-menus.hook.binary",
     ]:
@@ -102,6 +101,10 @@ def test_boot_menus_and_binary_hook_have_all_four_modes() -> None:
         assert "persistence" in content, rel
         assert "persistence-encryption=luks" in content, rel
         assert "nomodeset" in content, rel
+
+    # The GRUB menu (UEFI, BIOS loopback, Ventoy) has one source: the binary hook writes boot/grub/grub.cfg
+    assert not (REPO_ROOT / "iso-build/config/bootloaders/grub-pc").exists()
+    assert not (REPO_ROOT / "iso-build/config/bootloaders/grub-efi").exists()
 
     iso_tpl = (REPO_ROOT / "iso-build/config/bootloaders/syslinux_common/live.cfg.in").read_text(encoding="utf-8")
     assert "@LINUX@" in iso_tpl
@@ -265,7 +268,11 @@ def test_reszii_desktop_wallpaper_claude_cli_and_dotfiles_present() -> None:
     hook = (REPO_ROOT / "iso-build/config/hooks/live/0100-install-reszii.hook.chroot").read_text(encoding="utf-8")
     assert "claude.ai/install.sh" in hook
     assert "antigravity.google/cli/install.sh" in hook
-    assert "starship.rs/install.sh" in hook
+    assert "starship/starship/releases/download/${STARSHIP_VERSION}" in hook
+    # no piping of downloads into a shell, pinned third-party artefacts are checksum-verified
+    assert not re.search(r"\|\s*(ba)?sh\b", hook)
+    assert "releases/latest" not in hook
+    assert hook.count("fetch_verified") >= 3
     assert "JetBrainsMono.tar.xz" in hook
 
     # Confirm docs/banner.svg parses as valid XML for GitHub rendering

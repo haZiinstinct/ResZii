@@ -7,6 +7,8 @@ Alle nennenswerten Änderungen an **ResZii** werden in dieser Datei dokumentiert
 ### Neu
 - **Bluetooth** für Mäuse und Tastaturen: `bluez`, `blueman` (Tray-Symbol im Desktop), `bluez-firmware`, Dienst aktiv, Adapter wird beim Boot entsperrt, Kopplungen bleiben mit LUKS-Persistenz erhalten.
 - Boot-Parameter `reszii.ssh` und Skript `reszii-ssh-enable.sh`.
+- Bootloader-Reparatur hängt ein **separates `/boot`** ein (Feld in der Oberfläche oder automatisch aus der `fstab` des Zielsystems, nur vom freigegebenen Datenträger).
+- Rescue-Terminal mit steuerndem TTY (Job-Kontrolle, Strg+C/Strg+D, Verlauf mit Pfeiltasten, passende Fensterbreite); Vollbild-Programme wie `claude`, `agy` oder `clonezilla` öffnen sich in einem eigenen Terminalfenster.
 
 ### Sicherheit
 - **SSH ist standardmäßig aus**, das feste Passwort `reszii` entfällt (Zufallspasswort pro Boot).
@@ -15,12 +17,17 @@ Alle nennenswerten Änderungen an **ResZii** werden in dieser Datei dokumentiert
 - Tool-Argumente der KI werden strikt validiert; schreibende MCP-Tools liefern nur eine Vorschau.
 - API-Modus nutzt das offizielle `anthropic` SDK; der Key geht nur über HTTPS und nie über die Kommandozeile.
 - Dateimanager hängt Datenträger nicht mehr automatisch ein.
+- Build: Starship und JetBrainsMono Nerd Font sind auf feste Versionen mit SHA-256 gepinnt, kein `curl | bash` mehr, GitHub Actions auf Commit-SHAs gepinnt.
+
+### Schlanker
+- Nur noch gezielt ausgewählte Firmware statt aller Firmware-Pakete (u. a. ohne NVIDIA-GSP, Netronome, Qualcomm-SoC, Sound-DSP); Doku, Manpages und fremde Sprachdateien werden aus dem Image entfernt.
 
 ### Behoben
 - Clonezilla Disk-zu-Disk-Klon nutzte `-t` (bedeutet `--no-restore-mbr`) statt `-d` für das Ziel.
 - `restoreparts` schreibt die Partitionstabelle nicht mehr neu (`-k`); bestehende Images werden nicht überschrieben.
 - Eingehängte Datenträger ohne Partitionstabelle sowie LUKS/LVM auf einer Zielpartition wurden vom Pre-Flight nicht erkannt.
 - `fsck`/`mkfs` wurden nach 5 Minuten abgebrochen.
+- ResZii Studio: Pre-Flight und Dry-Run für rsync/Clonezilla blockieren das Fenster nicht mehr.
 - ResZii Studio: Beenden während eines laufenden Jobs fragt nach; Testmodus gilt jetzt auch für Rettungs- und KI-Aktionen.
 
 ## [1.0.0] – 2026-12-02

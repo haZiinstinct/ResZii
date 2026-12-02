@@ -3,6 +3,25 @@
 # Starship prompt, JetBrainsMono Nerd Font, Inter fonts, LightDM PAM & rescue hardening.
 set -euo pipefail
 
+# Third-party downloads are pinned to a release and verified by SHA-256 (update both together).
+STARSHIP_VERSION="v1.27.0"
+STARSHIP_SHA256="10c8eb4cb3b761d9bf59ea828444c2dab36c900b7d69a69e08814b286969df89"
+NERD_FONTS_VERSION="v3.5.1"
+JETBRAINS_MONO_SHA256="04d5e8f903693f9dd13e16f867e994834e681eb3c72c0d337a770dcda09010cf"
+
+fetch() {
+    # HTTPS only (also across redirects), fail on HTTP errors, never execute a half-downloaded file
+    curl --proto '=https' --proto-redir '=https' --tlsv1.2 -fsSL --retry 3 -o "$2" "$1"
+}
+
+fetch_verified() {
+    fetch "$1" "$2"
+    echo "$3  $2" | sha256sum -c - >/dev/null || {
+        echo "FEHLER: SHA-256 von $1 stimmt nicht mit dem gepinnten Wert ueberein." >&2
+        exit 1
+    }
+}
+
 echo "[ResZii Hook] Konfiguriere Ausführungsrechte & Sudoers..."
 chmod 0440 /etc/sudoers.d/90-reszii-live
 chmod +x /usr/local/bin/reszii-session-*
@@ -48,25 +67,34 @@ if [ -x /usr/bin/exa ] && [ ! -e /usr/local/bin/eza ]; then
 fi
 
 echo "[ResZii Hook] Installiere native Claude Code CLI (ohne Node.js-Overhead)..."
-curl -fsSL https://claude.ai/install.sh | bash
+# The vendor installers of the two AI CLIs are not version-pinned on purpose: an outdated CLI can no
+# longer sign in. They are fetched completely over HTTPS first and verify their own binary downloads.
+fetch https://claude.ai/install.sh /tmp/claude-install.sh
+bash /tmp/claude-install.sh
 CLAUDE_REAL="$(readlink -f /root/.local/bin/claude)"
 install -m 0755 "${CLAUDE_REAL}" /usr/local/bin/claude
 rm -rf /root/.local/share/claude /root/.local/bin/claude
 /usr/local/bin/claude --version
 
 echo "[ResZii Hook] Installiere native Google Antigravity CLI (agy, ohne Node.js-Overhead)..."
-curl -fsSL https://antigravity.google/cli/install.sh | bash -s -- --dir /usr/local/bin
+fetch https://antigravity.google/cli/install.sh /tmp/agy-install.sh
+bash /tmp/agy-install.sh --dir /usr/local/bin
 chmod 0755 /usr/local/bin/agy
 /usr/local/bin/agy --version
 
 echo "[ResZii Hook] Installiere Starship Prompt (Catppuccin Mocha Powerline)..."
-curl -fsSL https://starship.rs/install.sh | sh -s -- --yes --bin-dir /usr/local/bin
+fetch_verified \
+    "https://github.com/starship/starship/releases/download/${STARSHIP_VERSION}/starship-x86_64-unknown-linux-musl.tar.gz" \
+    /tmp/starship.tar.gz "${STARSHIP_SHA256}"
+tar -xzf /tmp/starship.tar.gz -C /tmp starship
+install -m 0755 /tmp/starship /usr/local/bin/starship
 /usr/local/bin/starship --version
 
 echo "[ResZii Hook] Installiere JetBrainsMono Nerd Font (kompakt: Regular/Bold/Italic/Medium)..."
 mkdir -p /usr/local/share/fonts/truetype/jetbrains-nerd
-curl -fsSL -o /tmp/JetBrainsMono.tar.xz \
-    https://github.com/ryanoasis/nerd-fonts/releases/latest/download/JetBrainsMono.tar.xz
+fetch_verified \
+    "https://github.com/ryanoasis/nerd-fonts/releases/download/${NERD_FONTS_VERSION}/JetBrainsMono.tar.xz" \
+    /tmp/JetBrainsMono.tar.xz "${JETBRAINS_MONO_SHA256}"
 tar -xf /tmp/JetBrainsMono.tar.xz -C /tmp \
     --wildcards 'JetBrainsMonoNerdFont-Regular.ttf' \
     'JetBrainsMonoNerdFont-Bold.ttf' \
@@ -127,6 +155,19 @@ EOF
 # Rebuild initramfs so cryptsetup + live-boot + zram modules are cleanly included
 update-initramfs -u -k all || true
 
+echo "[ResZii Hook] Entferne Doku, Manpages und nicht benoetigte Sprachdateien..."
+# Licence texts stay (Debian requires /usr/share/doc/*/copyright next to redistributed binaries)
+# ... and so do the fzf shell integrations that .bashrc sources from /usr/share/doc/fzf/examples
+find /usr/share/doc -mindepth 2 ! -name copyright ! -path '/usr/share/doc/fzf/examples/*' ! -type d -delete 2>/dev/null || true
+find /usr/share/doc -mindepth 1 -type d -empty -delete 2>/dev/null || true
+rm -rf /usr/share/man/* /usr/share/info/* /usr/share/lintian /usr/share/linda /usr/share/doc-base
+# Keep German and English message catalogues only
+find /usr/share/locale -mindepth 1 -maxdepth 1 -type d \
+    ! -name 'de' ! -name 'de_*' ! -name 'en' ! -name 'en_*' -exec rm -rf {} + 2>/dev/null || true
+if [ -d /usr/lib/chromium/locales ]; then
+    find /usr/lib/chromium/locales -type f ! -name 'de.pak*' ! -name 'en-US.pak*' ! -name 'en-GB.pak*' -delete || true
+fi
+
 # Clean caches to keep ISO compact
-rm -rf /root/.cache /tmp/* /var/tmp/*
+rm -rf /root/.cache /tmp/* /var/tmp/* /var/lib/apt/lists/* /var/cache/apt/*.bin /var/log/*.log /var/log/apt/*
 apt-get clean

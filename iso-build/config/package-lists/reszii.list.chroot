@@ -35,6 +35,15 @@ firmware-realtek
 firmware-atheros
 firmware-brcm80211
 firmware-amd-graphics
+firmware-bnx2
+firmware-bnx2x
+firmware-qlogic
+firmware-netxen
+firmware-libertas
+firmware-ti-connectivity
+firmware-ath9k-htc
+firmware-zd1211
+firmware-realtek-rtl8723cs-bt
 intel-microcode
 amd64-microcode
 

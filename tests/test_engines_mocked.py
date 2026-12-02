@@ -355,3 +355,46 @@ def test_rescue_toolkit_boot_repair_and_ddrescue(tmp_path: Path) -> None:
     ro_res = eng_ro.rescue.execute_password_reset(ro_plan.plan_id, ro_tok)
     assert ro_res.success is False
     assert "ro" in ro_res.summary.lower() or "schnellstart" in ro_res.error_message.lower()
+
+
+def test_bootloader_repair_mounts_separate_boot(tmp_path, monkeypatch) -> None:
+    chroot = tmp_path / "chroot"
+    (chroot / "etc").mkdir(parents=True)
+    (chroot / "etc" / "fstab").write_text(
+        "# <fs> <mp> <type>\nUUID=aaaa-1111 / ext4 defaults 0 1\nUUID=bbbb-2222 /boot ext4 defaults 0 2\n", encoding="utf-8"
+    )
+    monkeypatch.setattr("reszii_core.rescue_tools.tempfile.mkdtemp", lambda **_: str(chroot))
+
+    class Fx(FakeExecutor):
+        def run(self, cmd, **kwargs):
+            cmd_list = [str(c) for c in cmd]
+            if cmd_list[0] == "findfs":
+                self.recorded.append(cmd_list)
+                return CommandResult(cmd_list, 0, self.findfs_answer, "", 0.01)
+            return super().run(cmd, **kwargs)
+
+    fx = Fx()
+    fx.findfs_answer = "/dev/sda1\n"
+    engine = ResZiiEngine(executor=fx)
+    plan = engine.rescue.plan_repair_bootloader(root_partition="/dev/sda2", target_disk="/dev/sda", mode="bios")
+    res = engine.rescue.execute_repair_bootloader(plan.plan_id, engine.safety_gate.approve(plan.plan_id))
+    assert res.success, res.error_message
+    mounts = [c for c in fx.recorded if c[0] == "mount"]
+    boot_idx = next(i for i, c in enumerate(mounts) if c[1] == "/dev/sda1")
+    assert mounts[boot_idx][-1].replace("\\", "/").endswith("/boot")
+    grub_idx = next(i for i, c in enumerate(fx.recorded) if "grub-install" in c)
+    assert fx.recorded.index(mounts[boot_idx]) < grub_idx
+
+    # An fstab /boot that cannot be resolved must abort instead of installing into the empty directory
+    (chroot / "etc" / "fstab").write_text("UUID=$(reboot) /boot ext4 defaults 0 2\n", encoding="utf-8")
+    plan = engine.rescue.plan_repair_bootloader(root_partition="/dev/sda2", target_disk="/dev/sda", mode="bios")
+    res = engine.rescue.execute_repair_bootloader(plan.plan_id, engine.safety_gate.approve(plan.plan_id))
+    assert not res.success and "fstab" in res.error_message and "reboot" not in res.error_message
+
+    # A partition on another disk (or anything outside the topology) is never taken from the fstab
+    (chroot / "etc" / "fstab").write_text("UUID=bbbb-2222 /boot ext4 defaults 0 2\n", encoding="utf-8")
+    fx.findfs_answer = "/dev/sdz9\n"
+    plan = engine.rescue.plan_repair_bootloader(root_partition="/dev/sda2", target_disk="/dev/sda", mode="bios")
+    res = engine.rescue.execute_repair_bootloader(plan.plan_id, engine.safety_gate.approve(plan.plan_id))
+    assert not res.success
+    assert not any(c[0] == "mount" and c[1] == "/dev/sdz9" for c in fx.recorded)
