@@ -251,6 +251,10 @@ class RescueView(QWidget):
         self.br_efi.setPlaceholderText("/dev/nvme0n1p1 (EFI-Systempartition, nur bei UEFI)")
         form.addRow("EFI-Partition (ESP):", self.br_efi)
 
+        self.br_boot = QLineEdit()
+        self.br_boot.setPlaceholderText("leer = automatisch aus der fstab des Zielsystems")
+        form.addRow("Separate /boot-Partition:", self.br_boot)
+
         self.br_mode = QComboBox()
         self.br_mode.addItems(["auto", "uefi", "bios"])
         form.addRow("Boot-Modus:", self.br_mode)
@@ -314,6 +318,7 @@ class RescueView(QWidget):
             target_disk=disk,
             mode=self.br_mode.currentText(),
             efi_partition=self.br_efi.text().strip() or None,
+            boot_partition=self.br_boot.text().strip() or None,
         )
         token = self._request_approval(plan)
         if token:

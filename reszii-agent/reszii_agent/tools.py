@@ -22,7 +22,7 @@ from reszii_llm import ToolDefinition
 ToolCategory = Literal["read_only", "write_action"]
 
 # Arguments that must name a block device; everything else that is a string must at least not look like an option.
-_DEVICE_ARGS = frozenset({"device", "root_partition", "target_disk", "efi_partition"})
+_DEVICE_ARGS = frozenset({"device", "root_partition", "target_disk", "efi_partition", "boot_partition"})
 _DEVICE_RE = re.compile(r"/dev/[A-Za-z0-9][A-Za-z0-9/_.:+-]*")
 _FREE_TEXT_ARGS = frozenset({"notes"})
 
@@ -422,6 +422,7 @@ class ToolRegistry:
                     "target_disk": {"type": "string", "description": "Ziel-Laufwerk, z. B. /dev/nvme0n1"},
                     "mode": {"type": "string", "enum": ["auto", "uefi", "bios"], "default": "auto"},
                     "efi_partition": {"type": "string", "description": "EFI-Systempartition bei UEFI, z. B. /dev/nvme0n1p1"},
+                    "boot_partition": {"type": "string", "description": "Separate /boot-Partition, falls vorhanden (sonst wird die fstab des Zielsystems ausgewertet)"},
                 },
                 "required": ["root_partition", "target_disk"],
             },
@@ -569,6 +570,7 @@ class ToolRegistry:
             target_disk=args["target_disk"],
             mode=args.get("mode", "auto"),
             efi_partition=args.get("efi_partition"),
+            boot_partition=args.get("boot_partition"),
         )
         return self._plan_response(plan)
 
