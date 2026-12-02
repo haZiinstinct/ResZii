@@ -285,8 +285,8 @@ print('LIVE_CANCEL_KILLS_TREE_OK')
 sudo umount /tmp/vda1_mnt
 
 echo "--- [16] SLIM IMAGE, PINNED TOOLS & TERMINAL TTY ---"
-starship --version | head -n 1
-fc-list | grep -qi "JetBrainsMono Nerd Font"
+starship --version | sed -n 1p
+fc-list > /tmp/fonts.txt && grep -qi "JetBrainsMono Nerd Font" /tmp/fonts.txt
 for pkg in firmware-iwlwifi firmware-realtek firmware-atheros firmware-brcm80211 firmware-misc-nonfree firmware-bnx2x; do
     dpkg -s "$pkg" >/dev/null 2>&1 || { echo "MISSING FIRMWARE: $pkg"; exit 1; }
 done
