@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import ast
+import re
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
@@ -265,7 +266,11 @@ def test_reszii_desktop_wallpaper_claude_cli_and_dotfiles_present() -> None:
     hook = (REPO_ROOT / "iso-build/config/hooks/live/0100-install-reszii.hook.chroot").read_text(encoding="utf-8")
     assert "claude.ai/install.sh" in hook
     assert "antigravity.google/cli/install.sh" in hook
-    assert "starship.rs/install.sh" in hook
+    assert "starship/starship/releases/download/${STARSHIP_VERSION}" in hook
+    # no piping of downloads into a shell, pinned third-party artefacts are checksum-verified
+    assert not re.search(r"\|\s*(ba)?sh", hook)
+    assert "releases/latest" not in hook
+    assert hook.count("fetch_verified") >= 3
     assert "JetBrainsMono.tar.xz" in hook
 
     # Confirm docs/banner.svg parses as valid XML for GitHub rendering
