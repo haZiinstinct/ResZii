@@ -157,7 +157,8 @@ update-initramfs -u -k all || true
 
 echo "[ResZii Hook] Entferne Doku, Manpages und nicht benoetigte Sprachdateien..."
 # Licence texts stay (Debian requires /usr/share/doc/*/copyright next to redistributed binaries)
-find /usr/share/doc -mindepth 2 ! -name copyright ! -type d -delete 2>/dev/null || true
+# ... and so do the fzf shell integrations that .bashrc sources from /usr/share/doc/fzf/examples
+find /usr/share/doc -mindepth 2 ! -name copyright ! -path '/usr/share/doc/fzf/examples/*' ! -type d -delete 2>/dev/null || true
 find /usr/share/doc -mindepth 1 -type d -empty -delete 2>/dev/null || true
 rm -rf /usr/share/man/* /usr/share/info/* /usr/share/lintian /usr/share/linda /usr/share/doc-base
 # Keep German and English message catalogues only

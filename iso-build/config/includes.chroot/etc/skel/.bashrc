@@ -10,7 +10,12 @@ export PATH="/usr/local/bin:$HOME/.local/bin:$PATH"
 [[ $- == *i* ]] || return
 [[ -n "${CLAUDECODE:-}" ]] && return
 
-command -v starship >/dev/null 2>&1 && eval "$(starship init bash)"
+# Starship needs cursor control: the embedded ResZii Studio terminal (TERM=dumb) gets a plain prompt
+if [ "${TERM:-dumb}" = "dumb" ]; then
+    PS1='\u@\h:\w\$ '
+elif command -v starship >/dev/null 2>&1; then
+    eval "$(starship init bash)"
+fi
 command -v zoxide   >/dev/null 2>&1 && eval "$(zoxide init bash)"
 
 if [ -f /usr/share/doc/fzf/examples/key-bindings.bash ]; then

@@ -293,6 +293,7 @@ done
 ! dpkg -s firmware-nvidia-gsp >/dev/null 2>&1
 ! dpkg -s firmware-netronome >/dev/null 2>&1
 test -f /usr/share/doc/bash/copyright
+test -f /usr/share/doc/fzf/examples/key-bindings.bash
 test ! -d /usr/share/locale/fr
 test -d /usr/share/locale/de
 ls /lib/firmware/iwlwifi-* >/dev/null
