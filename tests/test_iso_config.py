@@ -133,3 +133,30 @@ def test_all_python_files_parse_cleanly() -> None:
     for path in py_files:
         source = path.read_text(encoding="utf-8")
         ast.parse(source, filename=str(path))
+
+
+def test_hazii_gui_theme_tokens_and_bundled_ofl_fonts() -> None:
+    fonts_dir = REPO_ROOT / "aicilla-gui/aicilla_gui/assets/fonts"
+    expected_fonts = {
+        "Inter-Regular.ttf",
+        "Inter-Bold.ttf",
+        "JetBrainsMono-Regular.ttf",
+        "JetBrainsMono-Bold.ttf",
+        "OFL-Inter.txt",
+        "OFL-JetBrainsMono.txt",
+    }
+    present = {p.name for p in fonts_dir.iterdir()} if fonts_dir.is_dir() else set()
+    assert not (expected_fonts - present), f"Fehlende gebündelte OFL-Schriften: {expected_fonts - present}"
+
+    pyproject = (REPO_ROOT / "aicilla-gui/pyproject.toml").read_text(encoding="utf-8")
+    assert "assets/fonts/*.ttf" in pyproject
+
+    theme_src = (REPO_ROOT / "aicilla-gui/aicilla_gui/theme.py").read_text(encoding="utf-8")
+    for token in ("#0A0A0F", "#06060A", "#12121A", "#00D4FF", "#59636F"):
+        assert token in theme_src
+
+    mw_src = (REPO_ROOT / "aicilla-gui/aicilla_gui/main_window.py").read_text(encoding="utf-8")
+    assert "CommandPaletteDialog" in mw_src
+    assert "CollapsibleConsole" in mw_src
+    assert "DashboardView" in mw_src
+    assert "hazii.org" in mw_src

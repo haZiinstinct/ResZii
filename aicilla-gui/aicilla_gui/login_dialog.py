@@ -1,15 +1,16 @@
-"""Optional Login & Provider Settings Dialog (100% skippable for immediate offline start)."""
+"""Optional Login & Provider Settings Dialog in haZii aesthetic (100% skippable for offline start)."""
 
 from __future__ import annotations
 
 import webbrowser
 
 from aicilla_auth import AuthProfile, AuthStore, ClaudeOAuthFlow
+from PySide6.QtCore import Qt
+from PySide6.QtGui import QCursor
 from PySide6.QtWidgets import (
     QComboBox,
     QDialog,
     QFormLayout,
-    QGroupBox,
     QHBoxLayout,
     QLabel,
     QLineEdit,
@@ -17,6 +18,9 @@ from PySide6.QtWidgets import (
     QPushButton,
     QVBoxLayout,
 )
+
+from .theme import COLORS
+from .widgets import BentoCard, PageHeader
 
 
 class LoginDialog(QDialog):
@@ -28,33 +32,44 @@ class LoginDialog(QDialog):
         self.profile: AuthProfile = store.load()
         self._oauth_flow: ClaudeOAuthFlow | None = None
 
+        self.setObjectName("HaziiDialog")
+        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
         self.setWindowTitle("AI-Cilla – KI-Provider & Anmeldung (Optional)")
-        self.setMinimumWidth(560)
+        self.setMinimumWidth(600)
         self._build_ui()
         self._load_existing()
 
     def _build_ui(self) -> None:
         root = QVBoxLayout(self)
-
-        header = QLabel("AI-Cilla KI-Steuerung verbinden (Optional)")
-        header.setObjectName("SectionTitle")
-        root.addWidget(header)
+        root.setContentsMargins(24, 22, 24, 20)
+        root.setSpacing(14)
 
         persist_text = (
             f"Persistenz aktiv: Zugangsdaten werden verschlüsselt unter {self.store.config_dir} gespeichert."
             if self.store.is_persistent
             else "Live-RAM-Modus: Zugangsdaten bleiben nur für diese Sitzung im RAM (nicht auf Datenträgern)."
         )
-        info = QLabel(
-            f"Du kannst diesen Schritt jederzeit überspringen – alle Backup-, rsync-, Clonezilla- und "
-            f"Systemrettungs-Funktionen arbeiten zu 100 % offline.\n\n{persist_text}"
-        )
-        info.setWordWrap(True)
-        info.setStyleSheet("color: #94a3b8;")
-        root.addWidget(info)
 
-        form_box = QGroupBox("Provider-Konfiguration")
-        form = QFormLayout(form_box)
+        header = PageHeader(
+            "// KI-PROVIDER · OPTIONAL",
+            "AI-Cilla KI-Steuerung verbinden",
+            "Jederzeit überspringbar — alle Backup-, rsync-, Clonezilla- und Rettungsfunktionen arbeiten 100 % offline.",
+        )
+        root.addWidget(header)
+
+        persist_lbl = QLabel(persist_text)
+        persist_lbl.setWordWrap(True)
+        persist_lbl.setStyleSheet(
+            f"font-family: 'JetBrains Mono', monospace; font-size: 11px; "
+            f"color: {COLORS['green'] if self.store.is_persistent else COLORS['cyan']}; "
+            f"background-color: {COLORS['bg_card']}; border: 1px solid {COLORS['border']}; "
+            f"border-radius: 10px; padding: 8px 12px;"
+        )
+        root.addWidget(persist_lbl)
+
+        form_card = BentoCard("// KONFIGURATION", "API-Schlüssel oder OAuth-Verbindung")
+        form = QFormLayout()
+        form.setSpacing(10)
 
         self.provider_combo = QComboBox()
         self.provider_combo.addItem("Anthropic Claude – API-Key (Empfohlen)", "anthropic_key")
@@ -79,9 +94,11 @@ class LoginDialog(QDialog):
         self.api_key_edit.setPlaceholderText("sk-ant-... oder API-Key")
         form.addRow("API-Key:", self.api_key_edit)
 
-        # OAuth controls (visible only for anthropic_oauth)
         oauth_row = QHBoxLayout()
+        oauth_row.setSpacing(8)
         self.oauth_start_btn = QPushButton("OAuth-URL im Browser öffnen")
+        self.oauth_start_btn.setProperty("variant", "chip")
+        self.oauth_start_btn.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
         self.oauth_start_btn.clicked.connect(self._start_oauth)
         self.oauth_code_edit = QLineEdit()
         self.oauth_code_edit.setPlaceholderText("Autorisierungscode (code#state) hier einfügen")
@@ -90,18 +107,23 @@ class LoginDialog(QDialog):
         self.oauth_label = QLabel("Claude OAuth:")
         form.addRow(self.oauth_label, oauth_row)
 
-        root.addWidget(form_box)
+        form_card.body_layout.addLayout(form)
+        root.addWidget(form_card)
 
-        # Buttons
         btn_row = QHBoxLayout()
-        self.skip_btn = QPushButton("Überspringen (Offline starten)")
+        btn_row.setSpacing(10)
+        self.skip_btn = QPushButton("Überspringen (Offline)")
+        self.skip_btn.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
         self.skip_btn.clicked.connect(self._on_skip_offline)
 
         self.logout_btn = QPushButton("Keys löschen")
+        self.logout_btn.setProperty("variant", "danger")
+        self.logout_btn.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
         self.logout_btn.clicked.connect(self._on_logout)
 
-        self.save_btn = QPushButton("Speichern & Verbinden")
+        self.save_btn = QPushButton("Speichern && Verbinden")
         self.save_btn.setProperty("variant", "primary")
+        self.save_btn.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
         self.save_btn.clicked.connect(self._on_save)
 
         btn_row.addWidget(self.skip_btn)

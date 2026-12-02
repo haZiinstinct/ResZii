@@ -21,3 +21,6 @@ aicilla-studio = "aicilla_gui.app:main"
 [tool.setuptools.packages.find]
 where = ["."]
 include = ["aicilla_gui*"]
+
+[tool.setuptools.package-data]
+aicilla_gui = ["assets/fonts/*.ttf", "assets/fonts/*.txt"]

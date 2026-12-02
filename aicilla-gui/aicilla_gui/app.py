@@ -1,4 +1,4 @@
-"""Entry point for `aicilla-studio` GUI application."""
+"""Entry point for `aicilla-studio` GUI application in haZii aesthetic."""
 
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ from PySide6.QtWidgets import QApplication
 
 from .login_dialog import LoginDialog
 from .main_window import MainWindow
-from .theme import DARK_STYLESHEET
+from .theme import build_stylesheet, load_bundled_fonts
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -29,8 +29,10 @@ def main(argv: list[str] | None = None) -> int:
 
     app = QApplication([sys.argv[0], *qt_args])
     app.setApplicationName("AI-Cilla Studio")
-    app.setOrganizationName("AI-Cilla")
-    app.setStyleSheet(DARK_STYLESHEET)
+    app.setOrganizationName("haZii / AI-Cilla")
+
+    sans_fam, mono_fam = load_bundled_fonts(app)
+    app.setStyleSheet(build_stylesheet(sans_fam, mono_fam))
 
     store = AuthStore()
     if args.prompt_login and not args.offline:

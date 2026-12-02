@@ -1,4 +1,4 @@
-"""Embedded interactive terminal widget for running clonezilla, rsync, aicilla-cli, or shell commands."""
+"""Embedded interactive terminal widget in haZii aesthetic for clonezilla, rsync, aicilla-cli, or shell."""
 
 from __future__ import annotations
 
@@ -9,8 +9,8 @@ import subprocess
 import sys
 import threading
 
-from PySide6.QtCore import Signal
-from PySide6.QtGui import QFont, QTextCursor
+from PySide6.QtCore import Qt, Signal
+from PySide6.QtGui import QCursor, QFont, QTextCursor
 from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
@@ -20,6 +20,9 @@ from PySide6.QtWidgets import (
     QVBoxLayout,
     QWidget,
 )
+
+from ..theme import COLORS
+from ..widgets import BentoCard, PageHeader
 
 _ANSI_ESCAPE = re.compile(r"\x1B(?:[@-Z\\-_]|\[[0-?]*[ -/]*[@-~])")
 
@@ -41,55 +44,69 @@ class TerminalView(QWidget):
 
     def _build_ui(self) -> None:
         root = QVBoxLayout(self)
+        root.setContentsMargins(28, 22, 28, 16)
+        root.setSpacing(12)
 
-        top = QHBoxLayout()
-        title = QLabel("Integriertes Rescue-Terminal")
-        title.setObjectName("SectionTitle")
-        top.addWidget(title)
-        top.addStretch()
+        header = PageHeader(
+            "// WERKZEUG",
+            "Integriertes Rescue-Terminal",
+            "Direkter PTY-Shell-Zugriff für natives Clonezilla, rsync, aicilla-cli und manuelle Systemrettung.",
+        )
 
         quick_cmds = [
-            ("sudo clonezilla", "sudo clonezilla"),
-            ("lsblk -f", "lsblk -f"),
-            ("aicilla-cli --help", "aicilla-cli --help"),
-            ("Ctrl+C", "__SIGINT__"),
-            ("Neu starten", "__RESTART__"),
+            ("sudo clonezilla", "sudo clonezilla", "chip"),
+            ("lsblk -f", "lsblk -f", "chip"),
+            ("aicilla-cli --help", "aicilla-cli --help", "chip"),
+            ("Strg+C", "__SIGINT__", "chip-danger"),
+            ("Neu starten", "__RESTART__", "chip"),
         ]
-        for label, cmd in quick_cmds:
+        for label, cmd, variant in quick_cmds:
             btn = QPushButton(label)
+            btn.setProperty("variant", variant)
+            btn.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
             if cmd == "__SIGINT__":
-                btn.setProperty("variant", "danger")
                 btn.clicked.connect(self.send_sigint)
             elif cmd == "__RESTART__":
                 btn.clicked.connect(self.restart_shell)
             else:
                 btn.clicked.connect(lambda _=False, c=cmd: self.send_command(c))
-            top.addWidget(btn)
-        root.addLayout(top)
+            header.add_action(btn)
+        root.addWidget(header)
+
+        term_card = BentoCard("// SHELL-SITZUNG")
+        term_card.root_layout.setContentsMargins(14, 12, 14, 14)
 
         self.output = QPlainTextEdit()
         self.output.setReadOnly(True)
-        mono = QFont("JetBrains Mono")
+        mono = QFont("JetBrains Mono", 10)
         mono.setStyleHint(QFont.StyleHint.Monospace)
-        mono.setPointSize(10)
         self.output.setFont(mono)
-        self.output.setStyleSheet("background-color: #020617; color: #e2e8f0; border: 1px solid #1e293b;")
-        root.addWidget(self.output, 1)
+        self.output.setStyleSheet(
+            f"QPlainTextEdit {{ background-color: {COLORS['bg_darker']}; color: {COLORS['text']}; "
+            f"border: 1px solid {COLORS['border']}; border-radius: 10px; padding: 10px; }}"
+        )
+        term_card.body_layout.addWidget(self.output, 1)
 
         in_row = QHBoxLayout()
+        in_row.setSpacing(8)
         self.prompt_lbl = QLabel("$")
-        self.prompt_lbl.setStyleSheet("color: #38bdf8; font-weight: 700; font-family: monospace;")
+        self.prompt_lbl.setStyleSheet(
+            f"color: {COLORS['cyan']}; font-weight: 700; font-family: 'JetBrains Mono', monospace; font-size: 13px;"
+        )
         self.cmd_input = QLineEdit()
         self.cmd_input.setPlaceholderText("Befehl eingeben (z. B. clonezilla, rsync, aicilla-cli inspect storage)…")
         self.cmd_input.returnPressed.connect(self._on_submit)
         btn_run = QPushButton("Ausführen")
         btn_run.setProperty("variant", "primary")
+        btn_run.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
         btn_run.clicked.connect(self._on_submit)
 
         in_row.addWidget(self.prompt_lbl)
         in_row.addWidget(self.cmd_input, 1)
         in_row.addWidget(btn_run)
-        root.addLayout(in_row)
+        term_card.body_layout.addLayout(in_row)
+
+        root.addWidget(term_card, 1)
 
     def start_shell(self) -> None:
         self.stop_shell()
@@ -111,12 +128,11 @@ class TerminalView(QWidget):
                 os.close(slave_fd)
                 self._reader_thread = threading.Thread(target=self._read_pty_loop, daemon=True)
                 self._reader_thread.start()
-                self.output_received.emit(f"[AI-Cilla PTY Terminal gestartet: {shell}]\n")
+                self.output_received.emit(f"// AI-Cilla PTY Terminal gestartet: {shell}\n")
                 return
             except Exception as exc:
-                self.output_received.emit(f"[PTY-Fallback aktiv: {exc}]\n")
+                self.output_received.emit(f"// PTY-Fallback aktiv: {exc}\n")
 
-        # Cross-platform fallback shell
         shell_cmd = ["cmd.exe"] if sys.platform == "win32" else ["/bin/sh"]
         self._proc = subprocess.Popen(
             shell_cmd,

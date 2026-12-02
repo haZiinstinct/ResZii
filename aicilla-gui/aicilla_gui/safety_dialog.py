@@ -1,11 +1,12 @@
-"""1-Click Safety Gate confirmation modal displaying fingerprints, Pre-Flight report, and commands."""
+"""1-Click Safety Gate confirmation modal in authentic haZii aesthetic."""
 
 from __future__ import annotations
 
 from aicilla_core import ActionPlan, SafetyGate, format_bytes
+from PySide6.QtCore import Qt
+from PySide6.QtGui import QCursor
 from PySide6.QtWidgets import (
     QDialog,
-    QGroupBox,
     QHBoxLayout,
     QLabel,
     QLineEdit,
@@ -13,6 +14,9 @@ from PySide6.QtWidgets import (
     QPushButton,
     QVBoxLayout,
 )
+
+from .theme import COLORS
+from .widgets import BentoCard, PageHeader
 
 
 class SafetyGateDialog(QDialog):
@@ -24,29 +28,36 @@ class SafetyGateDialog(QDialog):
         self.plan = plan
         self.approval_token: str | None = None
 
+        self.setObjectName("HaziiDialog")
+        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
         self.setWindowTitle(f"Safety Gate – {plan.title}")
-        self.setMinimumWidth(680)
+        self.setMinimumWidth(700)
         self._build_ui()
 
     def _build_ui(self) -> None:
         layout = QVBoxLayout(self)
+        layout.setContentsMargins(24, 22, 24, 20)
+        layout.setSpacing(14)
 
-        badge_color = "#dc2626" if self.plan.destructive else "#d97706"
-        badge_text = "DESTRUKTIVE AKTION" if self.plan.destructive else "SCHREIBENDE AKTION"
-        title = QLabel(f"[{badge_text}]  {self.plan.title}")
-        title.setStyleSheet(f"font-size: 16px; font-weight: 700; color: {badge_color};")
-        layout.addWidget(title)
+        badge_text = "// SAFETY GATE · DESTRUKTIVE AKTION" if self.plan.destructive else "// SAFETY GATE · SCHREIBENDE AKTION"
+        badge_color = COLORS["red_text"] if self.plan.destructive else COLORS["amber"]
 
-        desc = QLabel(self.plan.description)
-        desc.setWordWrap(True)
-        layout.addWidget(desc)
-
-        # Fingerprints & Pre-Flight summary
-        pf_box = QGroupBox(
-            "Pre-Flight-Prüfung & Geräte-Identifikation "
-            + ("(BESTANDEN)" if self.plan.preflight.passed else "(FEHLGESCHLAGEN)")
+        header = PageHeader(badge_text, self.plan.title, self.plan.description)
+        header.eyebrow_lbl.setStyleSheet(
+            f"font-family: 'JetBrains Mono', monospace; font-size: 10.5px; font-weight: 700; color: {badge_color};"
         )
-        pf_layout = QVBoxLayout(pf_box)
+        layout.addWidget(header)
+
+        # Pre-Flight & Fingerprints Card
+        pf_state = "BESTANDEN" if self.plan.preflight.passed else "FEHLGESCHLAGEN"
+        pf_card = BentoCard(
+            "// PRE-FLIGHT & IDENTIFIKATION",
+            f"Prüfbericht ({pf_state})",
+        )
+        pf_card.title_lbl.setStyleSheet(
+            f"font-size: 15px; font-weight: 700; color: {COLORS['green'] if self.plan.preflight.passed else COLORS['red_text']};"
+        )
+
         details: list[str] = []
         if self.plan.source_fingerprints:
             details.append("Quellgerät(e):")
@@ -73,38 +84,52 @@ class SafetyGateDialog(QDialog):
 
         pf_view = QPlainTextEdit("\n".join(details) or "Keine Pre-Flight-Warnungen.")
         pf_view.setReadOnly(True)
-        pf_view.setMaximumHeight(160)
-        pf_layout.addWidget(pf_view)
-        layout.addWidget(pf_box)
+        pf_view.setMaximumHeight(150)
+        pf_view.setStyleSheet(
+            f"font-family: 'JetBrains Mono', monospace; font-size: 11.5px; color: {COLORS['text']};"
+        )
+        pf_card.body_layout.addWidget(pf_view)
+        layout.addWidget(pf_card)
 
-        # Command preview
-        cmd_box = QGroupBox("Geplante Systembefehle")
-        cmd_layout = QVBoxLayout(cmd_box)
+        # Planned Commands Card
+        cmd_card = BentoCard("// GEPLANTE SYSTEMBEFEHLE")
         cmd_view = QPlainTextEdit("\n".join(self.plan.commands_preview))
         cmd_view.setReadOnly(True)
-        cmd_view.setMaximumHeight(110)
-        cmd_view.setStyleSheet("font-family: 'JetBrains Mono', 'DejaVu Sans Mono', monospace;")
-        cmd_layout.addWidget(cmd_view)
-        layout.addWidget(cmd_box)
+        cmd_view.setMaximumHeight(105)
+        cmd_view.setStyleSheet(
+            f"font-family: 'JetBrains Mono', monospace; font-size: 11.5px; color: {COLORS['cyan']};"
+        )
+        cmd_card.body_layout.addWidget(cmd_view)
+        layout.addWidget(cmd_card)
 
         # Double confirmation for destructive block operations / wipe
         self.confirm_input: QLineEdit | None = None
         if self.plan.requires_double_confirm:
-            warn = QLabel("WARNUNG: Diese Aktion überschreibt Daten unwiderruflich. Tippe 'LOESCHEN' zur Bestätigung:")
-            warn.setStyleSheet("color: #f87171; font-weight: 700;")
-            layout.addWidget(warn)
+            warn_card = BentoCard("// DOPPELTE BESTÄTIGUNG ERFORDERLICH")
+            warn_card.setObjectName("SafetyCard")
+            warn_card.setProperty("destructive", "true")
+            warn_lbl = QLabel(
+                "Diese Aktion überschreibt Daten unwiderruflich. Tippe exakt 'LOESCHEN' zur Freigabe:"
+            )
+            warn_lbl.setWordWrap(True)
+            warn_lbl.setStyleSheet(f"color: {COLORS['red_text']}; font-weight: 600;")
+            warn_card.body_layout.addWidget(warn_lbl)
             self.confirm_input = QLineEdit()
             self.confirm_input.setPlaceholderText("LOESCHEN")
             self.confirm_input.textChanged.connect(self._update_approve_enabled)
-            layout.addWidget(self.confirm_input)
+            warn_card.body_layout.addWidget(self.confirm_input)
+            layout.addWidget(warn_card)
 
-        # Actions
+        # Action row
         btn_row = QHBoxLayout()
+        btn_row.setSpacing(10)
         cancel_btn = QPushButton("Abbrechen")
+        cancel_btn.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
         cancel_btn.clicked.connect(self._on_reject)
 
-        self.approve_btn = QPushButton("Freigeben & Ausführen")
-        self.approve_btn.setProperty("variant", "danger" if self.plan.destructive else "success")
+        self.approve_btn = QPushButton("Freigeben && Ausführen")
+        self.approve_btn.setProperty("variant", "danger" if self.plan.destructive else "primary")
+        self.approve_btn.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
         self.approve_btn.clicked.connect(self._on_approve)
 
         btn_row.addStretch()
