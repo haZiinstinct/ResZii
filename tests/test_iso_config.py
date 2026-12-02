@@ -268,7 +268,7 @@ def test_reszii_desktop_wallpaper_claude_cli_and_dotfiles_present() -> None:
     assert "antigravity.google/cli/install.sh" in hook
     assert "starship/starship/releases/download/${STARSHIP_VERSION}" in hook
     # no piping of downloads into a shell, pinned third-party artefacts are checksum-verified
-    assert not re.search(r"\|\s*(ba)?sh", hook)
+    assert not re.search(r"\|\s*(ba)?sh\b", hook)
     assert "releases/latest" not in hook
     assert hook.count("fetch_verified") >= 3
     assert "JetBrainsMono.tar.xz" in hook
