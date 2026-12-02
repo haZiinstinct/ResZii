@@ -30,7 +30,7 @@ _LINUX_USER_RE = re.compile(r"[a-z_][a-z0-9_.-]{0,31}\$?", re.IGNORECASE)
 _PART_ARG_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9.%_-]*")
 _PART_LABELS = frozenset({"gpt", "msdos"})
 _FSTAB_TAG_RE = re.compile(r"(UUID|LABEL|PARTUUID|PARTLABEL)=[\w.:+-]{1,80}")
-_DEV_PATH_RE = re.compile(r"/dev/[\w./-]{1,120}")
+_DEV_PATH_RE = re.compile(r"/dev/[A-Za-z0-9][A-Za-z0-9/_.:+-]{0,119}")
 _MKFS_TYPES = frozenset({"ext2", "ext3", "ext4", "vfat", "exfat", "ntfs", "xfs", "btrfs", "f2fs"})
 
 
@@ -89,15 +89,22 @@ class RescueToolkit:
         if resolved_mode == "uefi" and not efi_partition:
             issues.append(PreFlightIssue(severity=IssueSeverity.ERROR, code="EFI_PART_MISSING", message="Für UEFI-Reparatur muss eine EFI-Systempartition (ESP) angegeben werden."))
 
-        if boot_partition and topo.find_fingerprint(boot_partition) is None:
-            issues.append(PreFlightIssue(severity=IssueSeverity.ERROR, code="BOOT_PART_UNKNOWN", message=f"Boot-Partition {boot_partition} nicht in lsblk gefunden."))
+        # GRUB writes into /boot and the ESP: both are targets whose identity is re-verified before execution
+        for label, code, part in (("Boot-Partition", "BOOT_PART_UNKNOWN", boot_partition), ("EFI-Partition", "EFI_PART_UNKNOWN", efi_partition)):
+            if not part:
+                continue
+            part_fp = topo.find_fingerprint(part)
+            if part_fp:
+                dst_fps.append(part_fp)
+            else:
+                issues.append(PreFlightIssue(severity=IssueSeverity.ERROR, code=code, message=f"{label} {part} nicht in lsblk gefunden."))
 
         cmds = [
             f"mount {root_partition} /mnt/reszii-bootfix",
             # A separate /boot must be mounted first: otherwise GRUB lands in the empty directory below it
             f"mount {boot_partition} /mnt/reszii-bootfix/boot"
             if boot_partition
-            else "mount <separates /boot laut /etc/fstab der Root-Partition, falls vorhanden> /mnt/reszii-bootfix/boot",
+            else "mount <separates /boot laut /etc/fstab der Root-Partition, nur vom selben Datenträger> /mnt/reszii-bootfix/boot",
             "mount --bind /dev /mnt/reszii-bootfix/dev && mount --bind /proc /mnt/reszii-bootfix/proc && mount --bind /sys /mnt/reszii-bootfix/sys",
         ]
         if resolved_mode == "uefi" and efi_partition:
@@ -130,8 +137,12 @@ class RescueToolkit:
             destructive=True,
         )
 
-    def _fstab_boot_device(self, root_dir: str) -> str | None:
-        """Device of a separate /boot listed in the target system's own /etc/fstab, or None."""
+    def _fstab_boot_device(self, root_dir: str, root_partition: str, target_disk: str) -> str | None:
+        """Separate /boot from the target system's own /etc/fstab, or None.
+
+        The fstab is untrusted content of the disk under repair: the entry is only accepted when it
+        resolves to a real partition on the same disk as the approved root partition or target disk.
+        """
         try:
             with open(os.path.join(root_dir, "etc", "fstab"), encoding="utf-8", errors="replace") as fh:
                 rows = [line.split() for line in fh if line.strip() and not line.lstrip().startswith("#")]
@@ -140,15 +151,43 @@ class RescueToolkit:
         spec = next((row[0] for row in rows if len(row) >= 2 and row[1].rstrip("/") == "/boot"), None)
         if spec is None:
             return None
-        if _DEV_PATH_RE.fullmatch(spec):
-            return spec
-        if _FSTAB_TAG_RE.fullmatch(spec):
+        device = None
+        if _DEV_PATH_RE.fullmatch(spec) and ".." not in spec:
+            device = spec
+        elif _FSTAB_TAG_RE.fullmatch(spec):
             r = self.executor.run(["findfs", spec], timeout=15)
-            device = r.stdout.strip()
-            if r.returncode == 0 and _DEV_PATH_RE.fullmatch(device):
-                return device
-        # Installing into the empty /boot directory would leave the system just as unbootable
-        raise RuntimeError(f"Separates /boot laut fstab ({spec}) nicht auffindbar. Bitte Boot-Partition angeben.")
+            if r.returncode == 0 and _DEV_PATH_RE.fullmatch(r.stdout.strip()):
+                device = r.stdout.strip()
+        if device:
+            topo = self.preflight.storage.inspect()
+            allowed_disks = {target_disk}
+            for dev in topo.devices:
+                if any(part.device == root_partition for part in dev.partitions):
+                    allowed_disks.add(dev.device)
+            for dev in topo.devices:
+                for part in dev.partitions:
+                    if device in (part.device, os.path.realpath(part.device)) and dev.device in allowed_disks:
+                        return part.device
+        # Installing into the empty /boot directory would leave the system just as unbootable.
+        # The raw fstab field is not echoed: it is untrusted text that would reach logs and the AI agent.
+        raise RuntimeError(
+            "Die fstab des Zielsystems nennt ein separates /boot, das sich keiner Partition auf dem "
+            "freigegebenen Datenträger zuordnen lässt. Bitte die Boot-Partition ausdrücklich angeben."
+        )
+
+    @staticmethod
+    def _chroot_mountpoint(chroot_dir: str, *parts: str) -> str:
+        """Mount point inside the mounted target; refuses symlinks that would redirect the mount to the live system."""
+        path = chroot_dir
+        for part in parts:
+            path = os.path.join(path, part)
+            if os.path.islink(path):
+                raise RuntimeError(f"/{'/'.join(parts)} im Zielsystem ist ein symbolischer Link - Abbruch.")
+            os.makedirs(path, exist_ok=True)
+        root_real = os.path.realpath(chroot_dir)
+        if not os.path.realpath(path).startswith(root_real + os.sep):
+            raise RuntimeError(f"/{'/'.join(parts)} verlässt das Zielsystem - Abbruch.")
+        return path
 
     def execute_repair_bootloader(self, plan_id: str, approval_token: str) -> JobResult:
         plan = self.safety_gate.require_approved(plan_id, approval_token)
@@ -174,10 +213,9 @@ class RescueToolkit:
                     raise RuntimeError(f"Mount fehlgeschlagen: {r.command_str} -> {r.stderr}")
                 mounted.append(cmd[-1])
 
-            boot_dev = p.get("boot_partition") or self._fstab_boot_device(chroot_dir)
+            boot_dev = p.get("boot_partition") or self._fstab_boot_device(chroot_dir, p["root_partition"], p["target_disk"])
             if boot_dev:
-                boot_mp = os.path.join(chroot_dir, "boot")
-                os.makedirs(boot_mp, exist_ok=True)
+                boot_mp = self._chroot_mountpoint(chroot_dir, "boot")
                 r = self.executor.run(["mount", boot_dev, boot_mp], timeout=30)
                 executed.append(r.command_str)
                 if r.returncode != 0:
@@ -185,8 +223,7 @@ class RescueToolkit:
                 mounted.append(boot_mp)
 
             if p["mode"] == "uefi" and p.get("efi_partition"):
-                efi_mp = os.path.join(chroot_dir, "boot", "efi")
-                os.makedirs(efi_mp, exist_ok=True)
+                efi_mp = self._chroot_mountpoint(chroot_dir, "boot", "efi")
                 r = self.executor.run(["mount", p["efi_partition"], efi_mp], timeout=30)
                 executed.append(r.command_str)
                 if r.returncode != 0:

@@ -370,16 +370,17 @@ def test_bootloader_repair_mounts_separate_boot(tmp_path, monkeypatch) -> None:
             cmd_list = [str(c) for c in cmd]
             if cmd_list[0] == "findfs":
                 self.recorded.append(cmd_list)
-                return CommandResult(cmd_list, 0, "/dev/sda3\n", "", 0.01)
+                return CommandResult(cmd_list, 0, self.findfs_answer, "", 0.01)
             return super().run(cmd, **kwargs)
 
     fx = Fx()
+    fx.findfs_answer = "/dev/sda1\n"
     engine = ResZiiEngine(executor=fx)
     plan = engine.rescue.plan_repair_bootloader(root_partition="/dev/sda2", target_disk="/dev/sda", mode="bios")
     res = engine.rescue.execute_repair_bootloader(plan.plan_id, engine.safety_gate.approve(plan.plan_id))
     assert res.success, res.error_message
     mounts = [c for c in fx.recorded if c[0] == "mount"]
-    boot_idx = next(i for i, c in enumerate(mounts) if c[1] == "/dev/sda3")
+    boot_idx = next(i for i, c in enumerate(mounts) if c[1] == "/dev/sda1")
     assert mounts[boot_idx][-1].replace("\\", "/").endswith("/boot")
     grub_idx = next(i for i, c in enumerate(fx.recorded) if "grub-install" in c)
     assert fx.recorded.index(mounts[boot_idx]) < grub_idx
@@ -388,4 +389,12 @@ def test_bootloader_repair_mounts_separate_boot(tmp_path, monkeypatch) -> None:
     (chroot / "etc" / "fstab").write_text("UUID=$(reboot) /boot ext4 defaults 0 2\n", encoding="utf-8")
     plan = engine.rescue.plan_repair_bootloader(root_partition="/dev/sda2", target_disk="/dev/sda", mode="bios")
     res = engine.rescue.execute_repair_bootloader(plan.plan_id, engine.safety_gate.approve(plan.plan_id))
-    assert not res.success and "fstab" in res.error_message
+    assert not res.success and "fstab" in res.error_message and "reboot" not in res.error_message
+
+    # A partition on another disk (or anything outside the topology) is never taken from the fstab
+    (chroot / "etc" / "fstab").write_text("UUID=bbbb-2222 /boot ext4 defaults 0 2\n", encoding="utf-8")
+    fx.findfs_answer = "/dev/sdz9\n"
+    plan = engine.rescue.plan_repair_bootloader(root_partition="/dev/sda2", target_disk="/dev/sda", mode="bios")
+    res = engine.rescue.execute_repair_bootloader(plan.plan_id, engine.safety_gate.approve(plan.plan_id))
+    assert not res.success
+    assert not any(c[0] == "mount" and c[1] == "/dev/sdz9" for c in fx.recorded)
