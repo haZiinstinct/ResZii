@@ -1,7 +1,8 @@
 #!/bin/bash
-# Automated QEMU Live-OS End-to-End Verification Script for AI-Cilla V1 ISO
+# Automated QEMU Live-OS End-to-End Verification Script for ResZii V1 ISO
 # Verifies: UEFI OVMF GRUB boot, toram boot + auto-unmount, zram, LightDM/PAM,
-# all rescue binaries, PySide6 Qt6 MainWindow instantiation, live rsync snapshots,
+# dark desktop + wallpaper + Chromium + Claude Code CLI + Starship + statusline + MCP,
+# all rescue binaries, PySide6 Qt6 ResZii Studio instantiation, live rsync snapshots,
 # and live partclone savedisk + verify + ImageExplorer single-file recovery.
 set -euo pipefail
 
@@ -10,7 +11,7 @@ apt-get update -qq
 apt-get install -y -qq --no-install-recommends \
     qemu-system-x86 qemu-utils ovmf xorriso sshpass openssh-client >/dev/null
 
-ISO="/workspace/iso-build/out/ai-cilla-1.0.0-amd64.iso"
+ISO="/workspace/iso-build/out/reszii-1.0.0-amd64.iso"
 mkdir -p /tmp/boot
 xorriso -osirrox on -indev "$ISO" \
     -extract /live/vmlinuz /tmp/boot/vmlinuz \
@@ -39,35 +40,35 @@ else
     echo "TEST 1 WARNING: Inspect UEFI log above."
 fi
 
-echo "=== TEST 2: Full Live Boot (toram, 3.5G RAM, SSH port 2222) ==="
+echo "=== TEST 2: Full Live Boot (toram, 4G RAM, SSH port 2222) ==="
 qemu-system-x86_64 \
     -machine q35 \
     -cpu max \
     -smp 4 \
-    -m 3584 \
+    -m 4096 \
     -nographic \
     -no-reboot \
     -cdrom "$ISO" \
     -drive file=/tmp/test-disk.qcow2,if=virtio,format=qcow2 \
     -kernel /tmp/boot/vmlinuz \
     -initrd /tmp/boot/initrd.img \
-    -append "boot=live components noswap toram locales=de_DE.UTF-8 keyboard-layouts=de username=aicilla hostname=ai-cilla console=ttyS0,115200n8" \
+    -append "boot=live components noswap toram locales=de_DE.UTF-8 keyboard-layouts=de username=reszii hostname=reszii console=ttyS0,115200n8" \
     -netdev user,id=net0,hostfwd=tcp::2222-:22 \
     -device virtio-net-pci,netdev=net0 \
     </dev/null > /tmp/qemu-serial.log 2>&1 &
 QEMU_PID=$!
 
-echo "Waiting for Live OS to boot toram & start SSH (up to 360s)..."
+echo "Waiting for ResZii Live OS to boot toram & start SSH (up to 420s)..."
 SSH_OK=0
-for i in $(seq 1 72); do
+for i in $(seq 1 84); do
     if ! kill -0 "$QEMU_PID" 2>/dev/null; then
         echo "QEMU exited unexpectedly! Tail of serial log:"
         tail -n 60 /tmp/qemu-serial.log
         exit 1
     fi
-    if sshpass -p aicilla ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=3 -p 2222 aicilla@127.0.0.1 "echo SSH_READY" 2>/dev/null | grep -q SSH_READY; then
+    if sshpass -p reszii ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=3 -p 2222 reszii@127.0.0.1 "echo SSH_READY" 2>/dev/null | grep -q SSH_READY; then
         SSH_OK=1
-        echo "LIVE OS BOOTED & SSH LOGIN AS 'aicilla' SUCCEEDED after $((i*5))s!"
+        echo "LIVE OS BOOTED & SSH LOGIN AS 'reszii' SUCCEEDED after $((i*5))s!"
         break
     fi
     sleep 5
@@ -80,35 +81,51 @@ if [ "$SSH_OK" != "1" ]; then
     exit 1
 fi
 
-echo "=== TEST 3: Live In-Guest Verification (10 Checks) ==="
-sshpass -p aicilla ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -p 2222 aicilla@127.0.0.1 'bash -s' << 'GUEST_EOF'
+echo "=== TEST 3: Live In-Guest Verification (12 Checks) ==="
+sshpass -p reszii ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -p 2222 reszii@127.0.0.1 'bash -s' << 'GUEST_EOF'
 set -euo pipefail
-echo "--- [1/10] USER, GROUPS, SUDO & CMDLINE ---"
+echo "--- [1/12] USER, HOSTNAME, SUDO & CMDLINE ---"
 id
+hostname
 sudo -n id
 uname -a
 cat /proc/cmdline
 
-echo "--- [2/10] TORAM AUTO-UNMOUNT CHECK ---"
+echo "--- [2/12] TORAM AUTO-UNMOUNT CHECK ---"
 echo "findmnt /run/live/medium: $(findmnt /run/live/medium 2>&1 || echo UNMOUNTED_OK)"
-echo "findmnt /lib/live/mount/medium: $(findmnt /lib/live/mount/medium 2>&1 || echo UNMOUNTED_OK)"
 sudo journalctl -t aicilla-toram --no-pager || true
 
-echo "--- [3/10] ZRAM & DISK SWAP CHECK ---"
+echo "--- [3/12] ZRAM & DISK SWAP CHECK ---"
 swapon --show || true
 free -h
 
-echo "--- [4/10] SYSTEMD SERVICES ---"
+echo "--- [4/12] SYSTEMD SERVICES ---"
 for svc in aicilla-user-init lightdm NetworkManager ssh zramswap aicilla-toram-unmount aicilla-disable-disk-swap; do
     echo "service $svc: $(systemctl is-active $svc 2>&1 || true)"
 done
 
-echo "--- [5/10] LIGHTDM SESSIONS & PAM ---"
+echo "--- [5/12] LIGHTDM SESSIONS, WALLPAPER & DARK DESKTOP ---"
 ls -la /usr/share/xsessions/aicilla-*.desktop
-head -n 3 /etc/pam.d/lightdm
+test -f /usr/share/backgrounds/reszii-wallpaper.png
+test -f /home/reszii/.config/starship.toml
+test -f /home/reszii/.config/xfce4/terminal/terminalrc
+test -f /home/reszii/.config/lxpanel/reszii/panels/panel
+test -f /home/reszii/.config/pcmanfm/reszii/desktop-items-0.conf
+test -f /home/reszii/.claude/settings.json
+test -f /home/reszii/.claude.json
+test -f /home/reszii/CLAUDE.md
+echo "DESKTOP_AND_DOTFILES_OK"
 
-echo "--- [6/10] CORE RESCUE BINARIES ---"
-for bin in clonezilla ocs-sr partclone.ext4 partclone.fat partclone.ntfs rsync rclone borg fsarchiver gparted parted sgdisk nwipe chntpw ddrescue testdisk smartctl nvme efibootmgr aicilla-cli aicilla-login aicilla-studio aicilla-mcp; do
+echo "--- [6/12] CLAUDE CODE CLI, STARSHIP, CHROMIUM & STATUSLINE ---"
+claude --version
+starship --version
+chromium --version
+echo '{"model":{"display_name":"Claude Sonnet 4.5"},"context_window":{"used_percentage":42}}' | /usr/local/bin/reszii-claude-statusline
+echo ""
+fc-list | grep -iE "JetBrains|Inter" | head -n 8
+
+echo "--- [7/12] CORE RESCUE & DOTFILES BINARIES ---"
+for bin in claude starship chromium pcmanfm lxpanel openbox bat eza fzf zoxide rg clonezilla ocs-sr partclone.ext4 partclone.fat partclone.ntfs rsync rclone borg fsarchiver gparted parted sgdisk nwipe chntpw ddrescue testdisk smartctl nvme efibootmgr reszii-cli reszii-login reszii-studio reszii-mcp; do
     if command -v "$bin" >/dev/null 2>&1 || [ -x "/usr/sbin/$bin" ] || [ -x "/sbin/$bin" ]; then
         echo "OK: $bin"
     else
@@ -117,26 +134,29 @@ for bin in clonezilla ocs-sr partclone.ext4 partclone.fat partclone.ntfs rsync r
     fi
 done
 
-echo "--- [7/10] PYSIDE6 QT6 & AI-CILLA STUDIO REAL WIDGET INSTANTIATION (OFFSCREEN) ---"
+echo "--- [8/12] PYSIDE6 QT6 & RESZII STUDIO INSTANTIATION (OFFSCREEN) ---"
 QT_QPA_PLATFORM=offscreen /opt/aicilla-venv/bin/python -c "
 import sys
 from PySide6.QtWidgets import QApplication
 from aicilla_gui.main_window import MainWindow, detect_live_boot_mode
+from aicilla_gui.theme import build_stylesheet, load_bundled_fonts
 app = QApplication(sys.argv)
+sans, mono = load_bundled_fonts(app)
+app.setStyleSheet(build_stylesheet(sans, mono))
 win = MainWindow()
 print('LIVE_BOOT_MODE_DETECTED:', detect_live_boot_mode())
 print('MAINWINDOW_TITLE:', win.windowTitle())
-print('STACK_PAGES:', win.stack.count())
+print('BUNDLED_FONTS:', sans, mono)
 win.terminal_view.stop_shell()
 print('QT6_GUI_INSTANTIATION_OK')
 "
 
-echo "--- [8/10] LIVE AICILLA-CLI INSPECT STORAGE ---"
-sudo aicilla-cli inspect storage | head -n 40
+echo "--- [9/12] LIVE RESZII-CLI INSPECT STORAGE ---"
+sudo reszii-cli inspect storage | head -n 40
 
-echo "--- [9/10] LIVE RSYNC INCREMENTAL SNAPSHOT TEST ---"
+echo "--- [10/12] LIVE RSYNC INCREMENTAL SNAPSHOT TEST ---"
 mkdir -p /tmp/rs_src /tmp/rs_dst
-echo "hello ai-cilla live" > /tmp/rs_src/test.txt
+echo "hello reszii live" > /tmp/rs_src/test.txt
 /opt/aicilla-venv/bin/python -c "
 from aicilla_core import AiCillaEngine, RsyncJobConfig
 eng = AiCillaEngine()
@@ -156,7 +176,7 @@ print('LIVE_RSYNC_SNAPSHOT_2_LINKDEST_OK:', res2.output_path)
 "
 cat /tmp/rs_dst/latest/test.txt
 
-echo "--- [10/10] LIVE PARTCLONE + VERIFY + IMAGE-EXPLORER ON REAL EXT4 VIRTIO DISK ---"
+echo "--- [11/12] LIVE PARTCLONE + VERIFY + IMAGE-EXPLORER ON REAL EXT4 VIRTIO DISK ---"
 sudo parted --script /dev/vda mklabel gpt mkpart primary ext4 1MiB 256MiB
 sudo udevadm settle
 sudo mkfs.ext4 -F -L testpart /dev/vda1 >/dev/null
@@ -187,7 +207,10 @@ print('LIVE_IMAGE_EXPLORER_RECOVERY_OK:', content)
 eng.image_explorer.unmount_partition(sess.session_id)
 "
 
-echo "=== ALL 10 IN-GUEST LIVE TESTS PASSED 100%! ==="
+echo "--- [12/12] LIVE RESZII-MCP JSON-RPC HANDSHAKE ---"
+printf '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}\n' | reszii-mcp | head -n 1
+
+echo "=== ALL 12 IN-GUEST LIVE TESTS PASSED 100%! ==="
 GUEST_EOF
 
 kill -9 "$QEMU_PID" 2>/dev/null || true

@@ -1,0 +1,8 @@
+[Desktop Entry]
+Name=Claude Web-App
+Comment=Öffnet claude.ai im eigenen App-Fenster (Chromium)
+Exec=chromium --app=https://claude.ai --no-first-run
+Icon=web-browser
+Terminal=false
+Type=Application
+Categories=Network;WebBrowser;

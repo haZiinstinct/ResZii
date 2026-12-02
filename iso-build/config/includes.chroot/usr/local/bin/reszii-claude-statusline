@@ -1,0 +1,146 @@
+#!/usr/bin/env python3
+"""ResZii Claude Code Statusline — 1:1 Python port of haZiinstinct/dotfiles/claude/statusline.js.
+
+Catppuccin Mocha truecolor statusline:
+  Model | Folder | Git-Branch | Context-Bar | 5h/7d Limits | Cost | +/- Lines
+Requires zero Node.js runtime on the Live ISO.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import subprocess
+import sys
+import time
+from datetime import datetime, timezone
+from pathlib import Path
+
+
+def _rgb(hex_color: str) -> str:
+    n = int(hex_color.lstrip("#"), 16)
+    return f"\x1b[38;2;{(n >> 16) & 255};{(n >> 8) & 255};{n & 255}m"
+
+
+C = {
+    "mauve": _rgb("#cba6f7"),
+    "blue": _rgb("#89b4fa"),
+    "green": _rgb("#a6e3a1"),
+    "yellow": _rgb("#f9e2af"),
+    "peach": _rgb("#fab387"),
+    "red": _rgb("#f38ba8"),
+    "teal": _rgb("#94e2d5"),
+    "cyan": _rgb("#00d4ff"),
+    "dim": _rgb("#6c7086"),
+    "reset": "\x1b[0m",
+}
+SEP = f"{C['dim']} │ {C['reset']}"
+
+
+def _level(pct: float) -> str:
+    if pct >= 85:
+        return C["red"]
+    if pct >= 60:
+        return C["peach"]
+    if pct >= 40:
+        return C["yellow"]
+    return C["green"]
+
+
+def _bar(pct: float, width: int = 10) -> str:
+    clamped = min(100.0, max(0.0, pct))
+    filled = round((clamped / 100.0) * width)
+    return f"{_level(pct)}{'█' * filled}{C['dim']}{'░' * (width - filled)}{C['reset']}"
+
+
+def _until(resets_at) -> str:
+    if not resets_at:
+        return ""
+    try:
+        if isinstance(resets_at, (int, float)):
+            ts = resets_at / 1000.0 if resets_at > 1e12 else float(resets_at)
+        else:
+            ts = datetime.fromisoformat(str(resets_at).replace("Z", "+00:00")).astimezone(timezone.utc).timestamp()
+        mins = round((ts - time.time()) / 60.0)
+        if mins <= 0:
+            return ""
+        if mins >= 60:
+            return f" {mins // 60}h{mins % 60:02d}"
+        return f" {mins}m"
+    except Exception:
+        return ""
+
+
+def _git_info(cwd: str) -> str:
+    try:
+        branch = subprocess.check_output(
+            ["git", "branch", "--show-current"],
+            cwd=cwd,
+            stderr=subprocess.DEVNULL,
+            timeout=1.2,
+            text=True,
+        ).strip()
+        if not branch:
+            return ""
+        dirty = subprocess.check_output(
+            ["git", "status", "--porcelain"],
+            cwd=cwd,
+            stderr=subprocess.DEVNULL,
+            timeout=1.2,
+            text=True,
+        ).strip()
+        dot = f"{C['yellow']} ●" if dirty else ""
+        return f"{C['green']}󰘬 {branch}{dot}{C['reset']}"
+    except Exception:
+        return ""
+
+
+def main() -> int:
+    raw = sys.stdin.read().lstrip("\ufeff")
+    try:
+        d = json.loads(raw) if raw.strip() else {}
+    except Exception:
+        d = {}
+
+    parts: list[str] = []
+
+    model_name = (d.get("model") or {}).get("display_name") or "Claude"
+    parts.append(f"{C['mauve']}󰚩 {model_name}{C['reset']}")
+
+    cwd = (d.get("workspace") or {}).get("current_dir") or d.get("cwd") or os.getcwd()
+    parts.append(f"{C['blue']}󰉋 {Path(cwd).name or '/'}{C['reset']}")
+
+    git_part = _git_info(cwd)
+    if git_part:
+        parts.append(git_part)
+
+    ctx = (d.get("context_window") or {}).get("used_percentage")
+    if isinstance(ctx, (int, float)):
+        parts.append(f"{C['teal']}󰍛{C['reset']} {_bar(ctx)} {_level(ctx)}{round(ctx)}%{C['reset']}")
+
+    rl = d.get("rate_limits") or {}
+    five = (rl.get("five_hour") or {}).get("used_percentage")
+    week = (rl.get("seven_day") or {}).get("used_percentage")
+    if isinstance(five, (int, float)):
+        parts.append(
+            f"{C['dim']}5h{C['reset']} {_level(five)}{round(five)}%{C['dim']}{_until((rl.get('five_hour') or {}).get('resets_at'))}{C['reset']}"
+        )
+    if isinstance(week, (int, float)):
+        parts.append(f"{C['dim']}7d{C['reset']} {_level(week)}{round(week)}%{C['reset']}")
+
+    cost_obj = d.get("cost") or {}
+    cost_usd = cost_obj.get("total_cost_usd")
+    if isinstance(cost_usd, (int, float)) and cost_usd > 0:
+        parts.append(f"{C['peach']}${cost_usd:.2f}{C['reset']}")
+
+    add = cost_obj.get("total_lines_added")
+    rem = cost_obj.get("total_lines_removed")
+    if add or rem:
+        parts.append(f"{C['green']}+{add or 0}{C['reset']} {C['red']}-{rem or 0}{C['reset']}")
+
+    sys.stdout.write(SEP.join(parts))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

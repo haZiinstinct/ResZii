@@ -1,0 +1,8 @@
+[Desktop Entry]
+Name=Chromium Browser
+Comment=Webbrowser für Downloads, Recherche, NAS-Oberflächen & OAuth-Login
+Exec=chromium --no-first-run
+Icon=chromium
+Terminal=false
+Type=Application
+Categories=Network;WebBrowser;

@@ -1,7 +1,7 @@
 [Desktop Entry]
-Name=AI-Cilla Studio
+Name=ResZii Studio
 Comment=Backup (rsync & Clonezilla/Partclone), AI Rescue Commander & Systemrettung
-Exec=sudo env DISPLAY=:0 XAUTHORITY=/home/aicilla/.Xauthority QT_X11_NO_MITSHM=1 AICILLA_CONFIG_DIR=/etc/aicilla/config aicilla-studio
+Exec=sudo env DISPLAY=:0 XAUTHORITY=/home/reszii/.Xauthority QT_X11_NO_MITSHM=1 AICILLA_CONFIG_DIR=/etc/aicilla/config reszii-studio
 Icon=drive-harddisk
 Terminal=false
 Type=Application

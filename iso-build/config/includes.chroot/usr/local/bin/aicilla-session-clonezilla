@@ -2,7 +2,7 @@
 # LightDM Session 2: Clonezilla Native (Fullscreen TUI without Desktop Overhead)
 set -e
 
-xsetroot -solid "#000000" || true
+xsetroot -solid "#0a0a0f" || true
 openbox &
 OB_PID=$!
 sleep 0.4
@@ -14,7 +14,7 @@ xfce4-terminal \
     --hide-menubar \
     --hide-toolbar \
     --hide-scrollbar \
-    --title="Clonezilla Native - AI-Cilla" \
+    --title="Clonezilla Native — ResZii" \
     -x bash -c 'sudo clonezilla; echo; read -rp "Clonezilla beendet. Enter zum Zurueckkehren zum Login..."'
 
 kill "$OB_PID" 2>/dev/null || true

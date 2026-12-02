@@ -278,10 +278,12 @@ class AICommanderView(QWidget):
         self.transcript.setHtml(
             f"<div style='color:{COLORS['text_dim']}; font-size:12.5px; line-height:1.5;'>"
             f"<span style='color:{COLORS['cyan']}; font-family:JetBrains Mono, monospace; font-weight:700;'>"
-            f"// AI-CILLA RESCUE AGENT BEREIT</span><br>"
+            f"// RESZII RESCUE AGENT BEREIT</span><br>"
             f"Read-Only-Diagnose (<code>lsblk</code>, <code>smartctl</code>, <code>efibootmgr</code>) "
             f"läuft automatisch. Jeder Schreibzugriff (<code>rsync</code>, <code>ocs-sr</code>, "
-            f"<code>grub-install</code>, <code>nwipe</code>) erstellt einen überprüfbaren Safety-Gate-Plan."
+            f"<code>grub-install</code>, <code>nwipe</code>) erstellt einen überprüfbaren Safety-Gate-Plan.<br>"
+            f"<span style='color:{COLORS['text_faint']};'>Tipp: Für die vollwertige Claude Code CLI im Terminal "
+            f"nutze das Desktop-Symbol <code>Claude Rescue CLI</code> oder den Befehl <code>claude</code>.</span>"
             f"</div>"
         )
 
@@ -361,7 +363,7 @@ class AICommanderView(QWidget):
         safe_reply = escape(turn.reply).replace("\n", "<br>")
         self._append_html(
             f"<p style='margin-top:6px;'><span style='color:{COLORS['text_bright']}; "
-            f"font-family:JetBrains Mono, monospace; font-weight:700;'>AI-CILLA &gt;</span> "
+            f"font-family:JetBrains Mono, monospace; font-weight:700;'>RESZII &gt;</span> "
             f"<span style='color:{COLORS['text']};'>{safe_reply}</span></p>"
         )
 

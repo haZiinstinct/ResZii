@@ -24,7 +24,7 @@ DEBIAN_RELEASE="${DEBIAN_RELEASE:-bookworm}"
 ARCH="${ARCH:-amd64}"
 VERSION="${VERSION:-1.0.0}"
 FAST_BUILD="${FAST_BUILD:-0}"
-ISO_NAME="ai-cilla-${VERSION}-${ARCH}.iso"
+ISO_NAME="reszii-${VERSION}-${ARCH}.iso"
 
 if [[ "${1:-}" == "--docker" ]]; then
     shift
@@ -81,10 +81,10 @@ lb config \
     --apt-recommends false \
     --firmware-chroot true \
     --firmware-binary true \
-    --iso-application "AI-Cilla V1 Live Rescue" \
-    --iso-publisher "AI-Cilla Project" \
-    --iso-volume "AICILLA_LIVE" \
-    --bootappend-live "boot=live components noswap locales=de_DE.UTF-8 keyboard-layouts=de username=aicilla hostname=ai-cilla" \
+    --iso-application "ResZii V1 Live Rescue" \
+    --iso-publisher "haZii.org" \
+    --iso-volume "RESZII_LIVE" \
+    --bootappend-live "boot=live components noswap locales=de_DE.UTF-8 keyboard-layouts=de username=reszii hostname=reszii" \
     --chroot-filesystem squashfs \
     --chroot-squashfs-compression-type zstd \
     --checksums sha256 \
@@ -114,6 +114,7 @@ done
 chmod +x "${WORK_DIR}/config/hooks/live/"*.hook.chroot
 chmod +x "${WORK_DIR}/config/hooks/normal/"*.hook.binary
 chmod +x "${WORK_DIR}/config/includes.chroot/usr/local/bin/aicilla-session-"*
+chmod +x "${WORK_DIR}/config/includes.chroot/usr/local/bin/reszii-claude-statusline"
 chmod +x "${WORK_DIR}/config/includes.chroot/usr/local/sbin/aicilla-"*.sh
 chmod +x "${WORK_DIR}/config/includes.chroot/lib/live/config/0035-aicilla-user-setup"
 

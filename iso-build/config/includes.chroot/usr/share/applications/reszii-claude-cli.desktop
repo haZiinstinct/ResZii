@@ -1,0 +1,8 @@
+[Desktop Entry]
+Name=Claude Rescue CLI
+Comment=Anthropic Claude Code CLI im Catppuccin-Terminal inkl. ResZii MCP-Rettungstools
+Exec=xfce4-terminal --title="Claude Rescue CLI — ResZii" -x bash -lc "claude; echo; read -rp 'Claude beendet. Enter zum Schliessen...'"
+Icon=utilities-terminal
+Terminal=false
+Type=Application
+Categories=System;Development;Utility;

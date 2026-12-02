@@ -1,7 +1,7 @@
 [Desktop Entry]
-Name=AI-Cilla Rescue Shell
-Comment=Direkter Zugriff auf eine Root-Shell mit aicilla-cli, tmux und SSH-Server
+Name=ResZii Rescue Shell (Claude CLI + tmux)
+Comment=Direkter Zugriff auf Catppuccin-Terminal & Root-Shell mit Claude Code CLI, reszii-cli, tmux & SSH
 Exec=/usr/local/bin/aicilla-session-rescue-shell
 TryExec=/usr/local/bin/aicilla-session-rescue-shell
 Type=Application
-DesktopNames=AI-Cilla-Shell
+DesktopNames=ResZii-Shell

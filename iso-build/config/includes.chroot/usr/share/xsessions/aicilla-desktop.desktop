@@ -1,7 +1,7 @@
 [Desktop Entry]
-Name=AI-Cilla Desktop (Standard)
-Comment=Minimalistischer Openbox-Desktop mit Autostart von AI-Cilla Studio und NetworkManager
+Name=ResZii Desktop (Standard)
+Comment=haZii Dark Desktop mit Taskleiste, Explorer, Chromium, Claude CLI & ResZii Studio
 Exec=/usr/local/bin/aicilla-session-desktop
 TryExec=/usr/local/bin/aicilla-session-desktop
 Type=Application
-DesktopNames=Openbox;AI-Cilla
+DesktopNames=Openbox;ResZii

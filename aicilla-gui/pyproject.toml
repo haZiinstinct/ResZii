@@ -16,6 +16,7 @@ dependencies = [
 ]
 
 [project.scripts]
+reszii-studio = "aicilla_gui.app:main"
 aicilla-studio = "aicilla_gui.app:main"
 
 [tool.setuptools.packages.find]

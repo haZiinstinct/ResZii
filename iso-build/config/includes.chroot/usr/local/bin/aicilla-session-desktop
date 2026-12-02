@@ -1,35 +1,44 @@
 #!/bin/bash
-# LightDM Session 1: AI-Cilla Desktop (Standard)
+# LightDM Session 1: ResZii Desktop (Standard) — Dark Windows-style haZii Live Desktop
 set -e
 
-xsetroot -solid "#0f172a" || true
+xsetroot -solid "#0a0a0f" || true
 
-# Allow root GUI (AI-Cilla Studio / GParted) to connect cleanly to this X11 display
+# Allow root GUI (ResZii Studio / GParted) to connect cleanly to this X11 display
 xhost +SI:localuser:root >/dev/null 2>&1 || true
 
-# Start Polkit authentication agent, lightweight panel, and NetworkManager tray
-lxpolkit &
-lxpanel &
-nm-applet &
-
-# Create Desktop shortcuts for quick relaunch if user closes AI-Cilla Studio
+# Populate clickable Desktop shortcuts (Windows-like rescue workspace)
 mkdir -p "${HOME}/Desktop"
-for desk in aicilla-studio.desktop gparted.desktop xfce4-terminal.desktop; do
+for desk in \
+    aicilla-studio.desktop \
+    reszii-claude-cli.desktop \
+    reszii-claude-web.desktop \
+    reszii-explorer.desktop \
+    reszii-browser.desktop \
+    gparted.desktop \
+    xfce4-terminal.desktop; do
     if [ -f "/usr/share/applications/${desk}" ] && [ ! -e "${HOME}/Desktop/${desk}" ]; then
         cp "/usr/share/applications/${desk}" "${HOME}/Desktop/${desk}"
         chmod +x "${HOME}/Desktop/${desk}"
     fi
 done
 
-# Autostart AI-Cilla Studio as root (preserving X11 DISPLAY, XAUTHORITY & persistent config dir)
+# Start Polkit agent, PCManFM desktop (renders reszii-wallpaper.png + Desktop Icons),
+# dark Windows-style LXPanel taskbar, and NetworkManager tray
+lxpolkit &
+pcmanfm --desktop --profile reszii &
+lxpanel --profile reszii &
+nm-applet &
+
+# Autostart ResZii Studio as root (preserving X11 DISPLAY, XAUTHORITY & persistent config dir)
 (
-    sleep 1
+    sleep 1.2
     sudo env \
         DISPLAY="${DISPLAY}" \
         XAUTHORITY="${XAUTHORITY:-${HOME}/.Xauthority}" \
         QT_X11_NO_MITSHM=1 \
         AICILLA_CONFIG_DIR="/etc/aicilla/config" \
-        aicilla-studio --prompt-login
+        reszii-studio --prompt-login
 ) &
 
 exec openbox-session

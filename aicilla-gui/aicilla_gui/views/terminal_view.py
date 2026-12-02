@@ -50,13 +50,14 @@ class TerminalView(QWidget):
         header = PageHeader(
             "// WERKZEUG",
             "Integriertes Rescue-Terminal",
-            "Direkter PTY-Shell-Zugriff für natives Clonezilla, rsync, aicilla-cli und manuelle Systemrettung.",
+            "Direkter PTY-Shell-Zugriff für Claude Code CLI, natives Clonezilla, rsync und reszii-cli.",
         )
 
         quick_cmds = [
+            ("claude", "claude", "chip-primary"),
             ("sudo clonezilla", "sudo clonezilla", "chip"),
             ("lsblk -f", "lsblk -f", "chip"),
-            ("aicilla-cli --help", "aicilla-cli --help", "chip"),
+            ("reszii-cli --help", "reszii-cli --help", "chip"),
             ("Strg+C", "__SIGINT__", "chip-danger"),
             ("Neu starten", "__RESTART__", "chip"),
         ]
@@ -94,7 +95,7 @@ class TerminalView(QWidget):
             f"color: {COLORS['cyan']}; font-weight: 700; font-family: 'JetBrains Mono', monospace; font-size: 13px;"
         )
         self.cmd_input = QLineEdit()
-        self.cmd_input.setPlaceholderText("Befehl eingeben (z. B. clonezilla, rsync, aicilla-cli inspect storage)…")
+        self.cmd_input.setPlaceholderText("Befehl eingeben (z. B. claude, clonezilla, rsync, reszii-cli inspect storage)…")
         self.cmd_input.returnPressed.connect(self._on_submit)
         btn_run = QPushButton("Ausführen")
         btn_run.setProperty("variant", "primary")
@@ -128,7 +129,7 @@ class TerminalView(QWidget):
                 os.close(slave_fd)
                 self._reader_thread = threading.Thread(target=self._read_pty_loop, daemon=True)
                 self._reader_thread.start()
-                self.output_received.emit(f"// AI-Cilla PTY Terminal gestartet: {shell}\n")
+                self.output_received.emit(f"// ResZii PTY Terminal gestartet: {shell}\n")
                 return
             except Exception as exc:
                 self.output_received.emit(f"// PTY-Fallback aktiv: {exc}\n")

@@ -479,6 +479,23 @@ QPushButton[variant="chip-danger"]:hover {{
     color: #FEE2E2;
 }}
 
+QPushButton[variant="chip-primary"] {{
+    font-family: {mono};
+    font-size: 11px;
+    font-weight: 700;
+    color: {c["bg_page"]};
+    background-color: {c["cyan"]};
+    border: 1px solid {c["cyan"]};
+    border-radius: 8px;
+    padding: 4px 12px;
+}}
+
+QPushButton[variant="chip-primary"]:hover {{
+    background-color: #29DCFF;
+    border-color: #29DCFF;
+    color: {c["bg_page"]};
+}}
+
 /* Segmented Mode Switch (VoZii / haZii style) */
 QFrame#SegmentedSwitch {{
     background-color: {c["bg_darker"]};

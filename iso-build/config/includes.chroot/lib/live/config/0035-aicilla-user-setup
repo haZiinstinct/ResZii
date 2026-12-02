@@ -1,12 +1,12 @@
 #!/bin/sh
-# live-config hook: ensure live user `aicilla` has known SSH password `aicilla`
+# live-config hook: ensure live user `reszii` has known SSH password `reszii`
 # and belongs to `nopasswdlogin` (so LightDM 1-click multi-session login works immediately).
 set -e
 
-if id aicilla >/dev/null 2>&1; then
-    echo "aicilla:aicilla" | chpasswd
-    usermod -aG sudo,plugdev,netdev,disk,nopasswdlogin aicilla 2>/dev/null || true
+if id reszii >/dev/null 2>&1; then
+    echo "reszii:reszii" | chpasswd
+    usermod -aG sudo,plugdev,netdev,disk,nopasswdlogin reszii 2>/dev/null || true
 fi
 mkdir -p /etc/aicilla/config
-chown -R aicilla:aicilla /etc/aicilla/config 2>/dev/null || true
+chown -R reszii:reszii /etc/aicilla/config 2>/dev/null || true
 chmod 0700 /etc/aicilla/config 2>/dev/null || true

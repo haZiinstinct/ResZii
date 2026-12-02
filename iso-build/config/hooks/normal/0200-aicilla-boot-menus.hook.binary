@@ -1,10 +1,10 @@
 #!/bin/bash
-# AI-Cilla live-build binary hook:
+# ResZii live-build binary hook:
 # Runs AFTER live-build copies kernel/initrd into binary/live/ and BEFORE xorriso packs the ISO.
 # Ensures exact kernel/initrd paths are patched into GRUB2 (UEFI & BIOS) + loopback.cfg for Ventoy!
 set -euo pipefail
 
-echo "[AI-Cilla Binary Hook] Prüfe Kernel & Initrd in live/..."
+echo "[ResZii Binary Hook] Prüfe Kernel & Initrd in live/..."
 
 VMLINUZ=$(find live -maxdepth 1 -type f -name 'vmlinuz*' | sort | head -n 1)
 INITRD=$(find live -maxdepth 1 -type f -name 'initrd*' | sort | head -n 1)
@@ -17,12 +17,12 @@ fi
 
 KERNEL_PATH="/${VMLINUZ}"
 INITRD_PATH="/${INITRD}"
-echo "[AI-Cilla Binary Hook] Verwende Kernel=${KERNEL_PATH}, Initrd=${INITRD_PATH}"
+echo "[ResZii Binary Hook] Verwende Kernel=${KERNEL_PATH}, Initrd=${INITRD_PATH}"
 
 mkdir -p boot/grub
 
 cat << EOF > boot/grub/grub.cfg
-# AI-Cilla V1 – Unified GRUB2 Boot Menu (UEFI Secure Boot, Legacy BIOS & Ventoy/Loopback)
+# ResZii V1 – Unified GRUB2 Boot Menu (UEFI Secure Boot, Legacy BIOS & Ventoy/Loopback)
 insmod all_video
 insmod gfxterm
 insmod png
@@ -52,29 +52,29 @@ if [ -n "\${iso_path}" ]; then
     export isoboot
 fi
 
-set common_opts="boot=live components noswap locales=de_DE.UTF-8 keyboard-layouts=de username=aicilla hostname=ai-cilla"
+set common_opts="boot=live components noswap locales=de_DE.UTF-8 keyboard-layouts=de username=reszii hostname=reszii"
 
-menuentry "1. AI-Cilla Live (Standard - direkt vom USB-Stick, < 4 GB RAM)" --id aicilla-standard {
+menuentry "1. ResZii Live (Standard - direkt vom USB-Stick, < 4 GB RAM)" --id reszii-standard {
     linux  ${KERNEL_PATH} \${common_opts} quiet splash \${isoboot}
     initrd ${INITRD_PATH}
 }
 
-menuentry "2. AI-Cilla Live - To RAM (toram - Stick nach Boot abziehbar, >= 4 GB RAM)" --id aicilla-toram {
+menuentry "2. ResZii Live - To RAM (toram - Stick nach Boot abziehbar, >= 4 GB RAM)" --id reszii-toram {
     linux  ${KERNEL_PATH} \${common_opts} toram quiet splash \${isoboot}
     initrd ${INITRD_PATH}
 }
 
-menuentry "3. AI-Cilla Live - Persistence (LUKS-verschluesselte Persistenz-Partition)" --id aicilla-persistence {
+menuentry "3. ResZii Live - Persistence (LUKS-verschluesselte Persistenz-Partition)" --id reszii-persistence {
     linux  ${KERNEL_PATH} \${common_opts} persistence persistence-encryption=luks persistence-label=persistence quiet splash \${isoboot}
     initrd ${INITRD_PATH}
 }
 
-menuentry "4. AI-Cilla Live - Safe Graphics (nomodeset - Kompatibilitaetsmodus)" --id aicilla-safe-graphics {
+menuentry "4. ResZii Live - Safe Graphics (nomodeset - Kompatibilitaetsmodus)" --id reszii-safe-graphics {
     linux  ${KERNEL_PATH} \${common_opts} nomodeset xforcevesa vga=791 \${isoboot}
     initrd ${INITRD_PATH}
 }
 
-menuentry "5. AI-Cilla Live - To RAM + Persistence (RAM-Betrieb + LUKS-Keys)" --id aicilla-toram-persist {
+menuentry "5. ResZii Live - To RAM + Persistence (RAM-Betrieb + LUKS-Keys)" --id reszii-toram-persist {
     linux  ${KERNEL_PATH} \${common_opts} toram persistence persistence-encryption=luks persistence-label=persistence quiet splash \${isoboot}
     initrd ${INITRD_PATH}
 }
@@ -98,4 +98,4 @@ cat << 'EOF' > boot/grub/loopback.cfg
 source /boot/grub/grub.cfg
 EOF
 
-echo "[AI-Cilla Binary Hook] boot/grub/grub.cfg und boot/grub/loopback.cfg erfolgreich generiert."
+echo "[ResZii Binary Hook] boot/grub/grub.cfg und boot/grub/loopback.cfg erfolgreich generiert."

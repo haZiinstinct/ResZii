@@ -97,7 +97,7 @@ iputils-ping
 dnsutils
 net-tools
 
-# --- Minimal Desktop, LightDM Multi-Session & Terminal ---
+# --- Minimal Desktop, LightDM Multi-Session, Browser & haZii Terminal Tools ---
 xserver-xorg-core
 xserver-xorg-video-all
 xserver-xorg-video-vesa
@@ -110,6 +110,11 @@ lightdm-gtk-greeter
 openbox
 lxpanel
 pcmanfm
+gvfs
+gvfs-backends
+gvfs-fuse
+mousepad
+chromium
 xfce4-terminal
 xterm
 tmux
@@ -117,6 +122,14 @@ htop
 nano
 vim-tiny
 less
+git
+bat
+fzf
+zoxide
+exa
+ripgrep
+jq
+unzip
 polkitd
 pkexec
 lxpolkit

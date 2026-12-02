@@ -1,0 +1,8 @@
+[Desktop Entry]
+Name=Datei-Explorer
+Comment=Dateien, USB-Laufwerke & Netzwerkfreigaben verwalten (PCManFM)
+Exec=pcmanfm
+Icon=system-file-manager
+Terminal=false
+Type=Application
+Categories=System;FileManager;

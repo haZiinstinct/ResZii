@@ -15,6 +15,8 @@ dependencies = [
 ]
 
 [project.scripts]
+reszii-cli = "aicilla_agent.cli:main"
+reszii-mcp = "aicilla_agent.mcp_server:main"
 aicilla-cli = "aicilla_agent.cli:main"
 aicilla-mcp = "aicilla_agent.mcp_server:main"
 

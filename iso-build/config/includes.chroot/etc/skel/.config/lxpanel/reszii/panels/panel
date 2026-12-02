@@ -1,0 +1,118 @@
+# ResZii Dark Windows-Style Taskbar (haZii Obsidian #06060A + Cyan Accent)
+Global {
+  edge=bottom
+  allign=left
+  margin=0
+  widthtype=percent
+  width=100
+  height=38
+  transparent=0
+  tintcolor=#06060a
+  alpha=255
+  setdocktype=1
+  setpartialstrut=1
+  usefontcolor=1
+  fontcolor=#e2e8f0
+  usefontsize=1
+  fontsize=10
+  background=0
+  iconsize=22
+}
+Plugin {
+  type=menu
+  Config {
+    image=start-here
+    system {
+    }
+    separator {
+    }
+    item {
+      name=ResZii Studio
+      image=drive-harddisk
+      action=sudo env DISPLAY=:0 XAUTHORITY=/home/reszii/.Xauthority QT_X11_NO_MITSHM=1 AICILLA_CONFIG_DIR=/etc/aicilla/config reszii-studio
+    }
+    item {
+      name=Claude Rescue CLI
+      image=utilities-terminal
+      action=xfce4-terminal --title="Claude Rescue CLI — ResZii" -x bash -lc "claude; echo; read -rp 'Claude beendet. Enter zum Schliessen...'"
+    }
+    item {
+      name=Claude Web-App
+      image=web-browser
+      action=chromium --app=https://claude.ai --no-first-run
+    }
+    separator {
+    }
+    item {
+      name=Neustarten
+      image=system-reboot
+      action=sudo systemctl reboot
+    }
+    item {
+      name=Herunterfahren
+      image=system-shutdown
+      action=sudo systemctl poweroff
+    }
+  }
+}
+Plugin {
+  type=launchbar
+  Config {
+    Button {
+      id=aicilla-studio.desktop
+    }
+    Button {
+      id=reszii-claude-cli.desktop
+    }
+    Button {
+      id=reszii-claude-web.desktop
+    }
+    Button {
+      id=reszii-explorer.desktop
+    }
+    Button {
+      id=reszii-browser.desktop
+    }
+    Button {
+      id=xfce4-terminal.desktop
+    }
+  }
+}
+Plugin {
+  type=space
+  Config {
+    Size=6
+  }
+}
+Plugin {
+  type=taskbar
+  expand=1
+  Config {
+    tooltips=1
+    IconsOnly=0
+    AcceptSkipPager=1
+    ShowIconified=1
+    ShowMapped=1
+    ShowAllDesks=0
+    UseMouseWheel=1
+    UseUrgencyHint=1
+    FlatButton=1
+    MaxTaskWidth=200
+    spacing=2
+  }
+}
+Plugin {
+  type=tray
+  Config {
+  }
+}
+Plugin {
+  type=dclock
+  Config {
+    ClockFmt=%H:%M  %d.%m.
+    TooltipFmt=%A, %d. %B %Y
+    BoldFont=1
+    IconOnly=0
+    CenterText=1
+  }
+}

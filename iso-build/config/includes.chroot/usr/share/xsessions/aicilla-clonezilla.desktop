@@ -1,5 +1,5 @@
 [Desktop Entry]
-Name=Clonezilla Native
+Name=Clonezilla Native (TUI)
 Comment=Direkter Vollbild-Start der originalen Clonezilla-TUI (sudo clonezilla) ohne Desktop-Overhead
 Exec=/usr/local/bin/aicilla-session-clonezilla
 TryExec=/usr/local/bin/aicilla-session-clonezilla

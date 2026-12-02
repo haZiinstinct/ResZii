@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "reszii": {
+      "command": "/usr/local/bin/reszii-mcp",
+      "args": []
+    }
+  }
+}

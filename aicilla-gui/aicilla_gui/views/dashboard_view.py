@@ -176,7 +176,7 @@ class DashboardView(QWidget):
         for col in range(3):
             grid.setColumnStretch(col, 1)
 
-        self.card_system = BentoCard("// LIVE-SYSTEM", "AI-Cilla Live OS")
+        self.card_system = BentoCard("// LIVE-SYSTEM", "ResZii Live OS")
         self.card_hardware = BentoCard("// HARDWARE & RAM", _read_cpu_model())
         self.card_security = BentoCard("// SICHERHEIT & KI", "Safety-Gate aktiv")
         self.card_disks = BentoCard("// DATENTRÄGER", "Speicherplatz & Laufwerke")
@@ -199,12 +199,12 @@ class DashboardView(QWidget):
         q_grid.setVerticalSpacing(8)
 
         quick_actions: list[tuple[str, str, str]] = [
-            ("SMART-Diagnose starten", "primary", "health"),
+            ("Claude Code CLI starten", "primary", "claude_cli"),
+            ("SMART-Diagnose starten", "", "health"),
             ("Datei-Sync (rsync)", "", "rsync"),
             ("System-Image (Clonezilla)", "", "clonezilla"),
-            ("AI Commander", "", "ai"),
             ("Boot-Reparatur", "", "rescue"),
-            ("Rescue-Terminal", "", "terminal"),
+            ("Claude Web-App", "", "claude_web"),
         ]
         for idx, (label, variant, target) in enumerate(quick_actions):
             btn = QPushButton(label.replace("&", "&&"))
@@ -242,7 +242,7 @@ class DashboardView(QWidget):
         # 1. Live-System Card
         self.card_system.clear_kv_rows()
         os_name = f"{platform.system()} {platform.release()}"
-        self.card_system.set_title("AI-Cilla Live OS v1.0.0")
+        self.card_system.set_title("ResZii Live OS v1.0.0")
         self.card_system.add_kv_row("Boot-Modus", boot_label, COLORS["cyan"] if is_toram else None)
         self.card_system.add_kv_row("Kernel", os_name)
         self.card_system.add_kv_row("Architektur", platform.machine() or "x86_64")

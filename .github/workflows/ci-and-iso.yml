@@ -1,4 +1,4 @@
-name: AI-Cilla CI & ISO Build
+name: ResZii CI & ISO Build
 
 on:
   push:
@@ -78,8 +78,8 @@ jobs:
       - name: Upload ISO & SHA256 artifact
         uses: actions/upload-artifact@v4
         with:
-          name: ai-cilla-iso
+          name: reszii-iso
           path: |
-            iso-build/out/ai-cilla-*.iso
-            iso-build/out/ai-cilla-*.iso.sha256
+            iso-build/out/reszii-*.iso
+            iso-build/out/reszii-*.iso.sha256
           retention-days: 7

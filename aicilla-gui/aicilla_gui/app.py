@@ -14,7 +14,7 @@ from .theme import build_stylesheet, load_bundled_fonts
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="aicilla-studio", description="AI-Cilla Studio (Qt6 GUI)")
+    parser = argparse.ArgumentParser(prog="reszii-studio", description="ResZii Studio (Qt6 Live Rescue GUI)")
     parser.add_argument(
         "--prompt-login",
         action="store_true",
@@ -28,8 +28,8 @@ def main(argv: list[str] | None = None) -> int:
     args, qt_args = parser.parse_known_args(argv)
 
     app = QApplication([sys.argv[0], *qt_args])
-    app.setApplicationName("AI-Cilla Studio")
-    app.setOrganizationName("haZii / AI-Cilla")
+    app.setApplicationName("ResZii Studio")
+    app.setOrganizationName("haZii")
 
     sans_fam, mono_fam = load_bundled_fonts(app)
     app.setStyleSheet(build_stylesheet(sans_fam, mono_fam))

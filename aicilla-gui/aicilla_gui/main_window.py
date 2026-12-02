@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import shutil
 import socket
+import subprocess
 import webbrowser
 from pathlib import Path
 
@@ -112,7 +114,7 @@ class MainWindow(QMainWindow):
         self.profile = self.auth_store.load()
         self.agent = RescueAgent(self.engine, create_provider_from_profile(self.profile))
 
-        self.setWindowTitle("AI-Cilla Studio – Live Rescue, Backup & AI Commander")
+        self.setWindowTitle("ResZii Studio – Live Rescue, Backup & Claude CLI")
         self.resize(1280, 820)
         self.setMinimumSize(1000, 620)
 
@@ -156,9 +158,9 @@ class MainWindow(QMainWindow):
         bl.setSpacing(6)
 
         wordmark = QLabel(
-            f"<span style='color:{COLORS['cyan']};'>AI-</span>"
-            f"<span style='color:{COLORS['text_bright']};'>C</span>"
-            f"<span style='color:{COLORS['cyan']};'>illa</span>"
+            f"<span style='color:{COLORS['cyan']};'>Res</span>"
+            f"<span style='color:{COLORS['text_bright']};'>Z</span>"
+            f"<span style='color:{COLORS['cyan']};'>ii</span>"
         )
         wordmark.setObjectName("BrandWordmark")
         bl.addWidget(wordmark)
@@ -167,7 +169,7 @@ class MainWindow(QMainWindow):
         sub_row.setContentsMargins(0, 0, 0, 0)
         sub_row.setSpacing(7)
         sub_row.addWidget(PulseDot(color=COLORS["cyan"], size=7, animate=True, parent=brand_box))
-        subtitle = QLabel("live rescue werkzeug")
+        subtitle = QLabel("live rescue os")
         subtitle.setObjectName("BrandSubtitle")
         sub_row.addWidget(subtitle)
         sub_row.addStretch()
@@ -395,10 +397,12 @@ class MainWindow(QMainWindow):
 
     def _log_startup_banner(self) -> None:
         self.console.log(
-            f"AI-Cilla Studio v{APP_VERSION} gestartet — {socket.gethostname()}",
+            f"ResZii Studio v{APP_VERSION} gestartet — {socket.gethostname()}",
             level="ok",
         )
         self.console.log(f"Boot-Modus: {detect_live_boot_mode()}", level="info")
+        if shutil.which("claude"):
+            self.console.log("Claude Code CLI erkannt (/usr/local/bin/claude) — startbereit im Terminal.", level="ok")
         if self.profile.is_configured:
             self.console.log(
                 f"KI-Provider verbunden: {self.profile.provider} ({self.profile.model})",
@@ -409,6 +413,34 @@ class MainWindow(QMainWindow):
                 "Offline-Modus aktiv: Alle manuellen Backup-, rsync-, Clonezilla- und Rettungsfunktionen sind bereit.",
                 level="info",
             )
+
+    def launch_claude_cli(self) -> None:
+        """Launch native Claude Code CLI in xfce4-terminal (or embedded terminal fallback)."""
+        if shutil.which("xfce4-terminal") and shutil.which("claude"):
+            subprocess.Popen(
+                [
+                    "xfce4-terminal",
+                    "--title=Claude Rescue CLI — ResZii",
+                    "-x",
+                    "bash",
+                    "-lc",
+                    "claude; echo; read -rp 'Claude beendet. Enter zum Schliessen...'",
+                ]
+            )
+            self.console.log("Claude Rescue CLI im Catppuccin-Terminal gestartet.", level="ok")
+            return
+        self.navigate("terminal")
+        self.terminal_view.send_command("claude")
+        self.console.log("Befehl 'claude' im integrierten Terminal ausgeführt.", level="info")
+
+    def launch_claude_web(self) -> None:
+        """Open claude.ai in Chromium frameless app mode (or default browser)."""
+        if shutil.which("chromium"):
+            subprocess.Popen(["chromium", "--app=https://claude.ai"])
+            self.console.log("Claude Web-App (Chromium App-Fenster) geöffnet.", level="ok")
+        else:
+            webbrowser.open("https://claude.ai")
+            self.console.log("https://claude.ai im Standardbrowser geöffnet.", level="info")
 
     def _on_console_toggled(self, collapsed: bool) -> None:
         if collapsed:
@@ -436,6 +468,12 @@ class MainWindow(QMainWindow):
         self.lbl_status.setText(status_text)
 
     def _on_dashboard_quick_nav(self, key: str) -> None:
+        if key == "claude_cli":
+            self.launch_claude_cli()
+            return
+        if key == "claude_web":
+            self.launch_claude_web()
+            return
         self.navigate(key)
         if key == "health":
             self.rescue_view.scan_all_health()
@@ -515,6 +553,8 @@ class MainWindow(QMainWindow):
 
     def open_command_palette(self) -> None:
         entries = [
+            PaletteEntry("Claude Code CLI starten (Terminal)", "CLAUDE", "claude cli cc code terminal rescue", self.launch_claude_cli),
+            PaletteEntry("Claude Web-App öffnen (Chromium)", "CLAUDE", "claude.ai browser web app", self.launch_claude_web),
             PaletteEntry("Dashboard (Systemübersicht)", "ÜBERSICHT", "status ram zram boot", lambda: self.navigate("dashboard")),
             PaletteEntry("Hardware & SMART-Diagnose starten", "DIAGNOSE", "smartctl nvme ssd health", lambda: self._on_dashboard_quick_nav("health")),
             PaletteEntry("Datei-Sync & Backup (rsync)", "SICHERUNG", "rsync snapshot link-dest dry-run", lambda: self.navigate("rsync")),

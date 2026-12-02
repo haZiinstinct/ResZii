@@ -34,7 +34,7 @@ class LoginDialog(QDialog):
 
         self.setObjectName("HaziiDialog")
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
-        self.setWindowTitle("AI-Cilla – KI-Provider & Anmeldung (Optional)")
+        self.setWindowTitle("ResZii – KI-Provider & Anmeldung (Optional)")
         self.setMinimumWidth(600)
         self._build_ui()
         self._load_existing()
@@ -52,7 +52,7 @@ class LoginDialog(QDialog):
 
         header = PageHeader(
             "// KI-PROVIDER · OPTIONAL",
-            "AI-Cilla KI-Steuerung verbinden",
+            "ResZii KI-Steuerung verbinden",
             "Jederzeit überspringbar — alle Backup-, rsync-, Clonezilla- und Rettungsfunktionen arbeiten 100 % offline.",
         )
         root.addWidget(header)

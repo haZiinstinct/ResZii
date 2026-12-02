@@ -54,7 +54,7 @@ while [[ $# -gt 0 ]]; do
 done
 
 if [[ -z "${ISO_PATH}" ]]; then
-    ISO_PATH="$(find "${SCRIPT_DIR}/iso-build/out" -maxdepth 1 -name "ai-cilla-*.iso" 2>/dev/null | sort -r | head -n 1 || true)"
+    ISO_PATH="$(find "${SCRIPT_DIR}/iso-build/out" -maxdepth 1 \( -name "reszii-*.iso" -o -name "ai-cilla-*.iso" \) 2>/dev/null | sort -r | head -n 1 || true)"
 fi
 
 if [[ -z "${ISO_PATH}" || ! -f "${ISO_PATH}" ]]; then
@@ -84,7 +84,7 @@ if [[ ! -f "${DST_DISK}" ]]; then
 fi
 
 QEMU_ARGS=(
-    -name "AI-Cilla V1 Test VM (${BOOT_MODE^^}, ${RAM_SIZE})"
+    -name "ResZii V1 Test VM (${BOOT_MODE^^}, ${RAM_SIZE})"
     -machine q35
     -m "${RAM_SIZE}"
     -smp "${CPU_CORES}"
@@ -155,10 +155,10 @@ if [[ "${BOOT_MODE}" == "uefi" ]]; then
 fi
 
 echo "================================================================"
-echo "  Starte AI-Cilla in QEMU (${BOOT_MODE^^} | RAM: ${RAM_SIZE})"
+echo "  Starte ResZii in QEMU (${BOOT_MODE^^} | RAM: ${RAM_SIZE})"
 echo "  ISO:         ${ISO_PATH}"
 echo "  Test-Disks:  /dev/vda (8 GB Quelle), /dev/vdb (12 GB Ziel)"
-echo "  SSH-Forward: ssh -p ${SSH_PORT} aicilla@localhost"
+echo "  SSH-Forward: ssh -p ${SSH_PORT} reszii@localhost  (Passwort: reszii)"
 echo "================================================================"
 
 exec qemu-system-x86_64 "${QEMU_ARGS[@]}"

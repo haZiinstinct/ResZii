@@ -66,6 +66,16 @@ def test_required_iso_packages_and_firmware_present() -> None:
         "keyboard-configuration",
         "user-setup",
         "live-tools",
+        # ResZii desktop, browser & haZii dotfiles terminal helpers
+        "chromium",
+        "gvfs",
+        "gvfs-backends",
+        "mousepad",
+        "bat",
+        "fzf",
+        "zoxide",
+        "exa",
+        "ripgrep",
     }
     missing = required - pkgs
     assert not missing, f"Fehlende Pflichtpakete: {missing}"
@@ -160,3 +170,36 @@ def test_hazii_gui_theme_tokens_and_bundled_ofl_fonts() -> None:
     assert "CollapsibleConsole" in mw_src
     assert "DashboardView" in mw_src
     assert "hazii.org" in mw_src
+    assert "ResZii" in mw_src
+
+
+def test_reszii_desktop_wallpaper_claude_cli_and_dotfiles_present() -> None:
+    chroot = REPO_ROOT / "iso-build/config/includes.chroot"
+    required_files = [
+        chroot / "usr/share/backgrounds/reszii-wallpaper.png",
+        chroot / "usr/local/bin/reszii-claude-statusline",
+        chroot / "usr/share/applications/reszii-claude-cli.desktop",
+        chroot / "usr/share/applications/reszii-claude-web.desktop",
+        chroot / "usr/share/applications/reszii-browser.desktop",
+        chroot / "usr/share/applications/reszii-explorer.desktop",
+        chroot / "etc/skel/.bashrc",
+        chroot / "etc/skel/.config/starship.toml",
+        chroot / "etc/skel/.config/xfce4/terminal/terminalrc",
+        chroot / "etc/skel/.config/gtk-3.0/settings.ini",
+        chroot / "etc/skel/.config/pcmanfm/reszii/desktop-items-0.conf",
+        chroot / "etc/skel/.config/lxpanel/reszii/panels/panel",
+        chroot / "etc/skel/.claude/settings.json",
+        chroot / "etc/skel/.claude.json",
+        chroot / "etc/skel/CLAUDE.md",
+    ]
+    for path in required_files:
+        assert path.is_file(), f"ResZii Desktop-/Dotfiles-Datei fehlt: {path}"
+
+    hook = (REPO_ROOT / "iso-build/config/hooks/live/0100-install-aicilla.hook.chroot").read_text(encoding="utf-8")
+    assert "claude.ai/install.sh" in hook
+    assert "starship.rs/install.sh" in hook
+    assert "JetBrainsMono.tar.xz" in hook
+
+    desktop_sess = (chroot / "usr/local/bin/aicilla-session-desktop").read_text(encoding="utf-8")
+    assert "pcmanfm --desktop --profile reszii" in desktop_sess
+    assert "lxpanel --profile reszii" in desktop_sess
