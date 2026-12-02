@@ -199,12 +199,12 @@ class DashboardView(QWidget):
         q_grid.setVerticalSpacing(8)
 
         quick_actions: list[tuple[str, str, str]] = [
-            ("Claude Code CLI starten", "primary", "claude_cli"),
-            ("SMART-Diagnose starten", "", "health"),
+            ("Claude Code CLI (claude)", "primary", "claude_cli"),
+            ("Antigravity CLI (agy)", "", "agy_cli"),
+            ("Befehls-Bibliothek", "", "library"),
             ("Datei-Sync (rsync)", "", "rsync"),
             ("System-Image (Clonezilla)", "", "clonezilla"),
-            ("Boot-Reparatur", "", "rescue"),
-            ("Claude Web-App", "", "claude_web"),
+            ("SMART-Diagnose starten", "", "health"),
         ]
         for idx, (label, variant, target) in enumerate(quick_actions):
             btn = QPushButton(label.replace("&", "&&"))
@@ -335,14 +335,15 @@ class DashboardView(QWidget):
         self.card_security.add_kv_row("Safety-Gate", "aktiv · 1-Klick-Freigabe", COLORS["green"])
         self.card_security.add_kv_row("Dry-Run-Pflicht", "vor rsync-Schreibzugriff", COLORS["green"])
         if self._profile.is_configured:
+            label = "Claude-Account" if self._profile.provider == "claude_cli" else "Claude API"
             self.card_security.add_kv_row(
-                "KI-Provider",
-                f"{self._profile.provider} · {self._profile.model}",
+                "KI-Assistent",
+                f"{label} · {self._profile.model}",
                 COLORS["green"],
             )
         else:
             self.card_security.add_kv_row(
-                "KI-Provider",
+                "KI-Assistent",
                 "Offline-Modus (optional)",
                 COLORS["text_dim"],
             )

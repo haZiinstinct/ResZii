@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import shutil
 import socket
 import subprocess
@@ -284,7 +285,7 @@ class MainWindow(QMainWindow):
         hl.addWidget(self.pill_dryrun)
         hl.addStretch()
 
-        self.btn_header_provider = QPushButton("  KI-Provider")
+        self.btn_header_provider = QPushButton("  Claude verbinden")
         self.btn_header_provider.setProperty("variant", "chip")
         self.btn_header_provider.setIcon(make_icon("key", color=COLORS["text_dim"], size=12))
         self.btn_header_provider.setIconSize(QSize(12, 12))
@@ -413,9 +414,12 @@ class MainWindow(QMainWindow):
         self.console.log(f"Boot-Modus: {detect_live_boot_mode()}", level="info")
         if shutil.which("claude"):
             self.console.log("Claude Code CLI erkannt (/usr/local/bin/claude) — startbereit im Terminal.", level="ok")
+        if shutil.which("agy"):
+            self.console.log("Antigravity CLI erkannt (/usr/local/bin/agy) — startbereit im Terminal.", level="ok")
         if self.profile.is_configured:
+            label = "Claude-Account" if self.profile.provider == "claude_cli" else "Claude API"
             self.console.log(
-                f"KI-Provider verbunden: {self.profile.provider} ({self.profile.model})",
+                f"KI-Assistent verbunden: {label} ({self.profile.model})",
                 level="ok",
             )
         else:
@@ -424,10 +428,39 @@ class MainWindow(QMainWindow):
                 level="info",
             )
 
+    @staticmethod
+    def _spawn_desktop_app(cmd: list[str]) -> None:
+        """Spawn GUI/terminal apps as desktop user `reszii` when ResZii Studio runs as root.
+
+        Ensures Chromium runs cleanly with sandbox enabled and shares `/home/reszii` logins
+        for Claude Code CLI (`~/.claude`) and Antigravity CLI (`~/.gemini`).
+        """
+        full_cmd = list(cmd)
+        if getattr(os, "geteuid", lambda: -1)() == 0 and shutil.which("sudo"):
+            try:
+                import pwd  # noqa: PLC0415
+
+                pwd.getpwnam("reszii")
+                display = os.environ.get("DISPLAY", ":0")
+                xauth = os.environ.get("XAUTHORITY", "/home/reszii/.Xauthority")
+                full_cmd = [
+                    "sudo",
+                    "-u",
+                    "reszii",
+                    "-H",
+                    "env",
+                    f"DISPLAY={display}",
+                    f"XAUTHORITY={xauth}",
+                    *cmd,
+                ]
+            except (ImportError, KeyError):
+                pass
+        subprocess.Popen(full_cmd)
+
     def launch_claude_cli(self) -> None:
         """Launch native Claude Code CLI in xfce4-terminal (or embedded terminal fallback)."""
         if shutil.which("xfce4-terminal") and shutil.which("claude"):
-            subprocess.Popen(
+            self._spawn_desktop_app(
                 [
                     "xfce4-terminal",
                     "--title=Claude Rescue CLI — ResZii",
@@ -443,14 +476,42 @@ class MainWindow(QMainWindow):
         self.terminal_view.send_command("claude")
         self.console.log("Befehl 'claude' im integrierten Terminal ausgeführt.", level="info")
 
+    def launch_agy_cli(self) -> None:
+        """Launch native Antigravity CLI (`agy`) in xfce4-terminal (or embedded terminal fallback)."""
+        if shutil.which("xfce4-terminal") and shutil.which("agy"):
+            self._spawn_desktop_app(
+                [
+                    "xfce4-terminal",
+                    "--title=Antigravity Rescue CLI (agy) — ResZii",
+                    "-x",
+                    "bash",
+                    "-lc",
+                    "agy; echo; read -rp 'Antigravity CLI beendet. Enter zum Schliessen...'",
+                ]
+            )
+            self.console.log("Antigravity CLI (agy) im Catppuccin-Terminal gestartet.", level="ok")
+            return
+        self.navigate("terminal")
+        self.terminal_view.send_command("agy")
+        self.console.log("Befehl 'agy' im integrierten Terminal ausgeführt.", level="info")
+
     def launch_claude_web(self) -> None:
         """Open claude.ai in Chromium frameless app mode (or default browser)."""
         if shutil.which("chromium"):
-            subprocess.Popen(["chromium", "--app=https://claude.ai"])
+            self._spawn_desktop_app(["chromium", "--app=https://claude.ai", "--no-first-run"])
             self.console.log("Claude Web-App (Chromium App-Fenster) geöffnet.", level="ok")
         else:
             webbrowser.open("https://claude.ai")
             self.console.log("https://claude.ai im Standardbrowser geöffnet.", level="info")
+
+    def launch_gemini_web(self) -> None:
+        """Open gemini.google.com in Chromium frameless app mode (or default browser)."""
+        if shutil.which("chromium"):
+            self._spawn_desktop_app(["chromium", "--app=https://gemini.google.com", "--no-first-run"])
+            self.console.log("Gemini Web-App (Chromium App-Fenster) geöffnet.", level="ok")
+        else:
+            webbrowser.open("https://gemini.google.com")
+            self.console.log("https://gemini.google.com im Standardbrowser geöffnet.", level="info")
 
     def _on_console_toggled(self, collapsed: bool) -> None:
         if collapsed:
@@ -481,8 +542,14 @@ class MainWindow(QMainWindow):
         if key == "claude_cli":
             self.launch_claude_cli()
             return
+        if key == "agy_cli":
+            self.launch_agy_cli()
+            return
         if key == "claude_web":
             self.launch_claude_web()
+            return
+        if key == "gemini_web":
+            self.launch_gemini_web()
             return
         self.navigate(key)
         if key == "health":
@@ -562,16 +629,19 @@ class MainWindow(QMainWindow):
         )
         self.dashboard_view.set_profile(self.profile, self.auth_store.is_persistent)
         if self.profile.is_configured:
-            self.btn_header_provider.setText(f"  {self.profile.provider}")
+            label = "Claude-Account" if self.profile.provider == "claude_cli" else "Claude API"
+            self.btn_header_provider.setText(f"  {label}")
             self.btn_header_provider.setIcon(make_icon("key", color=COLORS["green"], size=12))
         else:
-            self.btn_header_provider.setText("  KI verbinden")
+            self.btn_header_provider.setText("  Claude verbinden")
             self.btn_header_provider.setIcon(make_icon("key", color=COLORS["text_dim"], size=12))
 
     def open_command_palette(self) -> None:
         entries = [
             PaletteEntry("Claude Code CLI starten (Terminal)", "CLAUDE", "claude cli cc code terminal rescue", self.launch_claude_cli),
+            PaletteEntry("Antigravity CLI starten (agy)", "ANTIGRAVITY", "agy antigravity gemini google cli terminal", self.launch_agy_cli),
             PaletteEntry("Claude Web-App öffnen (Chromium)", "CLAUDE", "claude.ai browser web app", self.launch_claude_web),
+            PaletteEntry("Gemini Web-App öffnen (Chromium)", "GEMINI", "gemini.google.com browser web app", self.launch_gemini_web),
             PaletteEntry("Dashboard (Systemübersicht)", "ÜBERSICHT", "status ram zram boot", lambda: self.navigate("dashboard")),
             PaletteEntry("Hardware & SMART-Diagnose starten", "DIAGNOSE", "smartctl nvme ssd health", lambda: self._on_dashboard_quick_nav("health")),
             PaletteEntry("Datei-Sync & Backup (rsync)", "SICHERUNG", "rsync snapshot link-dest dry-run", lambda: self.navigate("rsync")),
@@ -582,7 +652,7 @@ class MainWindow(QMainWindow):
             PaletteEntry("Sicheres Löschen (nwipe)", "RETTUNG", "wipe erase dodshort", lambda: (self.navigate("rescue"), self.rescue_view.set_tab(3))),
             PaletteEntry("Befehls-Bibliothek (Cheat-Sheet & Erklärungen)", "WERKZEUG", "hilfe befehle cheatsheet rsync ddrescue smart restore", lambda: self.navigate("library")),
             PaletteEntry("Integriertes Rescue-Terminal", "WERKZEUG", "bash shell clonezilla cli", lambda: self.navigate("terminal")),
-            PaletteEntry("KI-Provider / Login öffnen", "EINSTELLUNGEN", "anthropic claude api key oauth ollama", self.open_login_dialog),
+            PaletteEntry("Claude-Account / Anmeldung öffnen", "EINSTELLUNGEN", "anthropic claude account login browser api key", self.open_login_dialog),
             PaletteEntry("Testmodus (Dry-Run) umschalten", "SICHERHEIT", "dry-run simulation test", self.toggle_dryrun.toggle),
             PaletteEntry("Konsole ein- oder ausklappen", "ANSICHT", "log protokoll konsole", lambda: self.console.set_collapsed(not self.console.is_collapsed())),
         ]

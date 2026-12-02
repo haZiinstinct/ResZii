@@ -195,7 +195,7 @@ class AICommanderView(QWidget):
             "Steuere Diagnose, rsync-Backups und Clonezilla per natürlicher Sprache — Schreibzugriffe immer über das Safety-Gate.",
         )
         self.provider_pill = StatusPill("OFFLINE-MODUS", variant="amber", show_dot=True)
-        btn_login = QPushButton("KI-Provider")
+        btn_login = QPushButton("Claude verbinden")
         btn_login.setProperty("variant", "chip")
         btn_login.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
         btn_login.clicked.connect(self.request_open_login.emit)
@@ -282,8 +282,8 @@ class AICommanderView(QWidget):
             f"Read-Only-Diagnose (<code>lsblk</code>, <code>smartctl</code>, <code>efibootmgr</code>) "
             f"läuft automatisch. Jeder Schreibzugriff (<code>rsync</code>, <code>ocs-sr</code>, "
             f"<code>grub-install</code>, <code>nwipe</code>) erstellt einen überprüfbaren Safety-Gate-Plan.<br>"
-            f"<span style='color:{COLORS['text_faint']};'>Tipp: Für die vollwertige Claude Code CLI im Terminal "
-            f"nutze das Desktop-Symbol <code>Claude Rescue CLI</code> oder den Befehl <code>claude</code>.</span>"
+            f"<span style='color:{COLORS['text_faint']};'>Tipp: Im Terminal stehen dir zusätzlich die nativen CLIs "
+            f"<code>claude</code> (Claude-Account) und <code>agy</code> (Antigravity / Google-Account) inkl. ResZii-MCP bereit.</span>"
             f"</div>"
         )
 

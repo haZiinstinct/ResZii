@@ -48,7 +48,7 @@ class StreamChunk(BaseModel):
 
 
 class LLMProvider(ABC):
-    """Extensible interface for remote APIs (Claude, OpenAI/OpenRouter) and local LLMs (Ollama)."""
+    """Extensible interface for Claude providers (Claude Account CLI & Anthropic Messages API)."""
 
     provider_name: str = "abstract"
 

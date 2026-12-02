@@ -54,6 +54,11 @@ install -m 0755 "${CLAUDE_REAL}" /usr/local/bin/claude
 rm -rf /root/.local/share/claude /root/.local/bin/claude
 /usr/local/bin/claude --version
 
+echo "[ResZii Hook] Installiere native Google Antigravity CLI (agy, ohne Node.js-Overhead)..."
+curl -fsSL https://antigravity.google/cli/install.sh | bash -s -- --dir /usr/local/bin
+chmod 0755 /usr/local/bin/agy
+/usr/local/bin/agy --version
+
 echo "[ResZii Hook] Installiere Starship Prompt (Catppuccin Mocha Powerline)..."
 curl -fsSL https://starship.rs/install.sh | sh -s -- --yes --bin-dir /usr/local/bin
 /usr/local/bin/starship --version
@@ -73,12 +78,14 @@ cp -f /tmp/JetBrainsMonoNerdFont*.ttf /usr/local/share/fonts/truetype/jetbrains-
 rm -f /tmp/JetBrainsMono.tar.xz /tmp/JetBrainsMonoNerdFont*.ttf
 fc-cache -f >/dev/null 2>&1 || true
 
-echo "[ResZii Hook] Synchronisiere haZii Dotfiles, Starship & Claude-MCP auch für /root..."
-mkdir -p /root/.config/xfce4/terminal /root/.claude
+echo "[ResZii Hook] Synchronisiere haZii Dotfiles, Starship, Claude & Antigravity MCP auch für /root..."
+mkdir -p /root/.config/xfce4/terminal /root/.claude /root/.gemini/config
 cp -f /etc/skel/.bashrc /root/.bashrc
 cp -f /etc/skel/CLAUDE.md /root/CLAUDE.md
+cp -f /etc/skel/GEMINI.md /root/GEMINI.md
 cp -f /etc/skel/.claude.json /root/.claude.json
 cp -f /etc/skel/.claude/settings.json /root/.claude/settings.json
+cp -f /etc/skel/.gemini/config/mcp_config.json /root/.gemini/config/mcp_config.json
 cp -f /etc/skel/.config/starship.toml /root/.config/starship.toml
 cp -f /etc/skel/.config/xfce4/terminal/terminalrc /root/.config/xfce4/terminal/terminalrc
 

@@ -179,7 +179,9 @@ def test_reszii_desktop_wallpaper_claude_cli_and_dotfiles_present() -> None:
         chroot / "usr/share/backgrounds/reszii-wallpaper.png",
         chroot / "usr/local/bin/reszii-claude-statusline",
         chroot / "usr/share/applications/reszii-claude-cli.desktop",
+        chroot / "usr/share/applications/reszii-agy-cli.desktop",
         chroot / "usr/share/applications/reszii-claude-web.desktop",
+        chroot / "usr/share/applications/reszii-gemini-web.desktop",
         chroot / "usr/share/applications/reszii-browser.desktop",
         chroot / "usr/share/applications/reszii-explorer.desktop",
         chroot / "etc/skel/.bashrc",
@@ -191,14 +193,21 @@ def test_reszii_desktop_wallpaper_claude_cli_and_dotfiles_present() -> None:
         chroot / "etc/skel/.claude/settings.json",
         chroot / "etc/skel/.claude.json",
         chroot / "etc/skel/CLAUDE.md",
+        chroot / "etc/skel/.gemini/config/mcp_config.json",
+        chroot / "etc/skel/GEMINI.md",
     ]
     for path in required_files:
         assert path.is_file(), f"ResZii Desktop-/Dotfiles-Datei fehlt: {path}"
 
     hook = (REPO_ROOT / "iso-build/config/hooks/live/0100-install-aicilla.hook.chroot").read_text(encoding="utf-8")
     assert "claude.ai/install.sh" in hook
+    assert "antigravity.google/cli/install.sh" in hook
     assert "starship.rs/install.sh" in hook
     assert "JetBrainsMono.tar.xz" in hook
+
+    # Confirm OpenAI & Ollama bloat providers were cleanly removed
+    assert not (REPO_ROOT / "aicilla-llm/aicilla_llm/openai_provider.py").exists()
+    assert not (REPO_ROOT / "aicilla-llm/aicilla_llm/ollama_provider.py").exists()
 
     desktop_sess = (chroot / "usr/local/bin/aicilla-session-desktop").read_text(encoding="utf-8")
     assert "pcmanfm --desktop --profile reszii" in desktop_sess

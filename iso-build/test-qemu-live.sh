@@ -114,10 +114,13 @@ test -f /home/reszii/.config/pcmanfm/reszii/desktop-items-0.conf
 test -f /home/reszii/.claude/settings.json
 test -f /home/reszii/.claude.json
 test -f /home/reszii/CLAUDE.md
+test -f /home/reszii/.gemini/config/mcp_config.json
+test -f /home/reszii/GEMINI.md
 echo "DESKTOP_AND_DOTFILES_OK"
 
-echo "--- [6/12] CLAUDE CODE CLI, STARSHIP, CHROMIUM & STATUSLINE ---"
+echo "--- [6/12] CLAUDE CODE CLI, ANTIGRAVITY CLI, STARSHIP, CHROMIUM & STATUSLINE ---"
 claude --version
+agy --version
 starship --version
 chromium --version
 echo '{"model":{"display_name":"Claude Sonnet 4.5"},"context_window":{"used_percentage":42}}' | /usr/local/bin/reszii-claude-statusline
@@ -125,7 +128,7 @@ echo ""
 fc-list | grep -iE "JetBrains|Inter" | head -n 8
 
 echo "--- [7/12] CORE RESCUE & DOTFILES BINARIES ---"
-for bin in claude starship chromium pcmanfm lxpanel openbox bat eza fzf zoxide rg clonezilla ocs-sr partclone.ext4 partclone.fat partclone.ntfs rsync rclone borg fsarchiver gparted parted sgdisk nwipe chntpw ddrescue testdisk smartctl nvme efibootmgr reszii-cli reszii-login reszii-studio reszii-mcp reszii-help; do
+for bin in claude agy starship chromium pcmanfm lxpanel openbox bat eza fzf zoxide rg clonezilla ocs-sr partclone.ext4 partclone.fat partclone.ntfs rsync rclone borg fsarchiver gparted parted sgdisk nwipe chntpw ddrescue testdisk smartctl nvme efibootmgr reszii-cli reszii-login reszii-studio reszii-mcp reszii-help; do
     if command -v "$bin" >/dev/null 2>&1 || [ -x "/usr/sbin/$bin" ] || [ -x "/sbin/$bin" ]; then
         echo "OK: $bin"
     else

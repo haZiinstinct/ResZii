@@ -13,7 +13,7 @@ from aicilla_llm import ChatMessage, LLMProvider
 
 from .tools import ToolRegistry
 
-SYSTEM_PROMPT = """Du bist der AI Rescue Commander von AI-Cilla – einem hochzuverlässigen Linux-Live-Rettungs-, Backup- und Klon-System.
+SYSTEM_PROMPT = """Du bist der AI Rescue Commander von ResZii – einem hochzuverlässigen Linux-Live-Rettungs-, Backup- und Klon-System.
 
 Sicherheits- und Arbeitsregeln:
 1. Führe Read-Only-Diagnosetools (`inspect_storage`, `check_health`, `inspect_boot`, `inspect_clonezilla_image`, `rsync_dry_run`) selbstständig aus, bevor du Aktionen vorschlägst.
@@ -88,10 +88,10 @@ class RescueAgent:
 
         if self.provider is None:
             reply = (
-                "AI-Cilla läuft aktuell im **Offline-Modus** (kein KI-Provider angemeldet).\n"
-                "Du kannst alle Backup-, rsync-, Clonezilla- und Systemrettungs-Tools direkt manuell in der GUI "
-                "oder über `aicilla-cli` nutzen, oder dich unter *Einstellungen / Login* optional mit Claude "
-                "oder einem OpenAI-kompatiblen Endpoint verbinden."
+                "ResZii läuft aktuell im **Offline-Modus** (kein Claude-Account verbunden).\n"
+                "Du kannst alle Backup-, rsync-, Clonezilla- und Systemrettungs-Tools direkt manuell nutzen, "
+                "im Terminal `claude` bzw. `agy` starten oder dich oben über **Claude verbinden** direkt mit deinem "
+                "normalen Claude-Account anmelden."
             )
             self.history.append(ChatMessage(role="assistant", content=reply))
             return AgentTurnResult(reply=reply)

@@ -19,9 +19,14 @@ done
 # Sync /etc/skel defaults without overwriting existing persisted configs
 if [ -d /etc/skel ]; then
     cp -rn /etc/skel/. /home/reszii/ 2>/dev/null || true
-    # Always ensure ResZii .bashrc, starship, terminalrc & CLAUDE.md are installed
+    # Always ensure ResZii .bashrc, starship, terminalrc, CLAUDE.md & GEMINI.md are installed
     cp -f /etc/skel/.bashrc /home/reszii/.bashrc 2>/dev/null || true
     cp -f /etc/skel/CLAUDE.md /home/reszii/CLAUDE.md 2>/dev/null || true
+    cp -f /etc/skel/GEMINI.md /home/reszii/GEMINI.md 2>/dev/null || true
+    mkdir -p /home/reszii/.gemini/config
+    if [ ! -f /home/reszii/.gemini/config/mcp_config.json ] && [ -f /etc/skel/.gemini/config/mcp_config.json ]; then
+        cp -f /etc/skel/.gemini/config/mcp_config.json /home/reszii/.gemini/config/mcp_config.json 2>/dev/null || true
+    fi
 fi
 
 mkdir -p /etc/aicilla/config

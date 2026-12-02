@@ -12,7 +12,9 @@ mkdir -p "${HOME}/Desktop"
 for desk in \
     aicilla-studio.desktop \
     reszii-claude-cli.desktop \
+    reszii-agy-cli.desktop \
     reszii-claude-web.desktop \
+    reszii-gemini-web.desktop \
     reszii-explorer.desktop \
     reszii-browser.desktop \
     gparted.desktop \

@@ -1,0 +1,8 @@
+[Desktop Entry]
+Name=Antigravity CLI (agy)
+Comment=Google Antigravity CLI im Catppuccin-Terminal inkl. ResZii MCP-Rettungstools
+Exec=xfce4-terminal --title="Antigravity Rescue CLI (agy) — ResZii" -x bash -lc "agy; echo; read -rp 'Antigravity CLI beendet. Enter zum Schliessen...'"
+Icon=utilities-terminal
+Terminal=false
+Type=Application
+Categories=System;Development;Utility;

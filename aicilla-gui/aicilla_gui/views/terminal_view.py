@@ -51,11 +51,12 @@ class TerminalView(QWidget):
         header = PageHeader(
             "// WERKZEUG",
             "Integriertes Rescue-Terminal",
-            "Direkter PTY-Shell-Zugriff für Claude Code CLI, natives Clonezilla, rsync und reszii-cli.",
+            "Direkter PTY-Shell-Zugriff für Claude Code CLI, Antigravity CLI (agy), Clonezilla, rsync und reszii-cli.",
         )
 
         quick_cmds = [
             ("claude", "claude", "chip-primary"),
+            ("agy", "agy", "chip-primary"),
             ("Befehls-Hilfe", "__LIBRARY__", "chip"),
             ("sudo clonezilla", "sudo clonezilla", "chip"),
             ("lsblk -f", "lsblk -f", "chip"),

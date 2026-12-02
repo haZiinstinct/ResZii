@@ -37,9 +37,19 @@ Plugin {
       action=xfce4-terminal --title="Claude Rescue CLI — ResZii" -x bash -lc "claude; echo; read -rp 'Claude beendet. Enter zum Schliessen...'"
     }
     item {
+      name=Antigravity CLI (agy)
+      image=utilities-terminal
+      action=xfce4-terminal --title="Antigravity Rescue CLI (agy) — ResZii" -x bash -lc "agy; echo; read -rp 'Antigravity CLI beendet. Enter zum Schliessen...'"
+    }
+    item {
       name=Claude Web-App
       image=web-browser
       action=chromium --app=https://claude.ai --no-first-run
+    }
+    item {
+      name=Gemini Web-App
+      image=web-browser
+      action=chromium --app=https://gemini.google.com --no-first-run
     }
     separator {
     }
@@ -65,7 +75,13 @@ Plugin {
       id=reszii-claude-cli.desktop
     }
     Button {
+      id=reszii-agy-cli.desktop
+    }
+    Button {
       id=reszii-claude-web.desktop
+    }
+    Button {
+      id=reszii-gemini-web.desktop
     }
     Button {
       id=reszii-explorer.desktop

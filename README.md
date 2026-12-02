@@ -10,8 +10,9 @@ Siehe [ARCHITECTURE.md](ARCHITECTURE.md) für die vollständige Systemarchitektu
 
 ## Highlights & Sicherheitsarchitektur
 
-- **Nativer Claude Code CLI (`claude` / `cc`)**: Direkt ohne Node.js-Overhead installiert, inkl. vorverdrahtetem `reszii-mcp` Server, Rescue-`CLAUDE.md` und Catppuccin-Statusline.
-- **Dunkler Windows-Desktop**: `pcmanfm` Desktop & Datei-Explorer, untere Taskleiste (`lxpanel`), Chromium Browser, Claude Web-App (`--app=https://claude.ai`), GParted, Catppuccin-Terminal & eigenes ResZii-Wallpaper.
+- **Nativer Claude Code CLI (`claude` / `cc`)**: Direkt ohne Node.js-Overhead installiert — Login über deinen normalen **Claude-Account** (Pro/Max Abo, ohne API-Guthaben), inkl. vorverdrahtetem `reszii-mcp` Server, Rescue-`CLAUDE.md` und Catppuccin-Statusline.
+- **Native Google Antigravity CLI (`agy` / `ag`)**: Ebenfalls ohne Node.js-Overhead installiert — Login über Google-Account, vorverdrahtet mit `reszii-mcp` (`~/.gemini/config/mcp_config.json`) & Rescue-`GEMINI.md`.
+- **Dunkler Windows-Desktop**: `pcmanfm` Desktop & Datei-Explorer, untere Taskleiste (`lxpanel`), Chromium Browser, **Claude Web-App** (`claude.ai`), **Gemini Web-App** (`gemini.google.com`), GParted, Catppuccin-Terminal & eigenes ResZii-Wallpaper.
 - **Gehärtete Backup- & Restore-Engine**:
   - **rsync**: Automatischer Schutz für FAT32/exFAT (`--modify-window=2 --no-perms --no-links`, kein defektes `--link-dest`) und NTFS/SMB (`--modify-window=1`), Pflicht-Dry-Run, Resume abgebrochener `.inprogress`-Snapshots, `os.sync()` nach Abschluss.
   - **Clonezilla / Partclone**: 100 % `ocs-sr`-kompatibel, automatische Verifikation nach Backup (`verify_after_save=True`), **keine ungeprüften Restores** (`-scr` deaktiviert, Pre-Flight prüft Image-Vollständigkeit vor dem Überschreiben), schreibgeschützter **Image-Explorer** (inkl. NTFS-Hibernation-Fallback) und `os.sync()`.
@@ -26,8 +27,8 @@ Siehe [ARCHITECTURE.md](ARCHITECTURE.md) für die vollständige Systemarchitektu
 ## Modulübersicht
 
 - `aicilla-core/`: UI-unabhängige Python-Engine (`RsyncEngine`, `ClonezillaEngine` inkl. `ocs-sr`/`partclone`/Image-Explorer, `StorageInspector`, `HealthInspector`, `BootInspector`, `PreFlightChecker`, `SafetyGate`, `MountManager`, `RescueToolkit`, `command_library` / `reszii-help`).
-- `aicilla-auth/`: Optionale Anmeldung & verschlüsselter Credential-Store (`Fernet`), LUKS-Persistenz-Erkennung, Anthropic API-Key & Claude PKCE OAuth-Flow (`reszii-login`).
-- `aicilla-llm/`: Abstraktes `LLMProvider`-Interface mit `AnthropicProvider`, `OpenAICompatibleProvider` und lokalem `OllamaProvider`.
+- `aicilla-auth/`: Optionale Claude-Anmeldung (Claude-Account via CLI oder optional Anthropic API-Key), verschlüsselter Store (`Fernet`), LUKS-Persistenz-Erkennung (`reszii-login`).
+- `aicilla-llm/`: Schlankes, reines Claude-`LLMProvider`-Interface (`ClaudeCLIProvider` für normalen Claude-Account & optional `AnthropicProvider` für API-Key — kein OpenAI-/Ollama-Ballast).
 - `aicilla-agent/`: MCP-Tool-Registry (Read-Only automatisch, Write/Action strikt über `SafetyGate`), `RescueAgent`, stdio MCP-Server (`reszii-mcp`) und Terminal-CLI (`reszii-cli`).
 - `aicilla-gui/`: **ResZii Studio** in Python 3 + PySide6 (Qt6) im einheitlichen haZii-Designsystem (`reszii-studio`).
 - `iso-build/`: Reproduzierbare Debian-`live-build`-Konfiguration (GRUB2/ISOLINUX, Ventoy `loopback.cfg`, LightDM Multi-Session, `zram-tools`, `aicilla-toram-unmount.service`, LUKS-Persistenz, QEMU-E2E-Testsuite).

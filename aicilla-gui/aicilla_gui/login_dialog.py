@@ -1,10 +1,12 @@
-"""Optional Login & Provider Settings Dialog in haZii aesthetic (100% skippable for offline start)."""
+"""Optional Claude Login Dialog in haZii aesthetic (Claude Account CLI primary, optional API-Key, 100% skippable)."""
 
 from __future__ import annotations
 
-import webbrowser
+import os
+import shutil
+import subprocess
 
-from aicilla_auth import AuthProfile, AuthStore, ClaudeOAuthFlow
+from aicilla_auth import AuthProfile, AuthStore, is_claude_cli_available
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QCursor
 from PySide6.QtWidgets import (
@@ -23,19 +25,50 @@ from .theme import COLORS
 from .widgets import BentoCard, PageHeader
 
 
+def _launch_claude_browser_login() -> bool:
+    """Launch interactive `claude auth login` in xfce4-terminal as desktop user `reszii`."""
+    claude_bin = shutil.which("claude")
+    if not claude_bin:
+        return False
+
+    term = shutil.which("xfce4-terminal")
+    shell_cmd = (
+        f"{claude_bin} auth login; echo; "
+        "echo 'Anmeldung abgeschlossen — du kannst dieses Fenster jetzt schließen.'; "
+        "read -rp 'Enter zum Schliessen...'"
+    )
+    if term:
+        cmd = [term, "--title=Claude-Account Anmeldung — ResZii", "-x", "bash", "-lc", shell_cmd]
+    else:
+        cmd = [claude_bin, "auth", "login"]
+
+    if getattr(os, "geteuid", lambda: -1)() == 0 and shutil.which("sudo"):
+        try:
+            import pwd  # noqa: PLC0415
+
+            pwd.getpwnam("reszii")
+            display = os.environ.get("DISPLAY", ":0")
+            xauth = os.environ.get("XAUTHORITY", "/home/reszii/.Xauthority")
+            cmd = ["sudo", "-u", "reszii", "-H", "env", f"DISPLAY={display}", f"XAUTHORITY={xauth}", *cmd]
+        except (ImportError, KeyError):
+            pass
+
+    subprocess.Popen(cmd)
+    return True
+
+
 class LoginDialog(QDialog):
-    """Allows configuring Claude API, Claude OAuth, OpenAI/OpenRouter, Ollama, or skipping offline."""
+    """Lean Claude-only connection dialog: Claude Account (CLI) or optional Anthropic API-Key."""
 
     def __init__(self, store: AuthStore, parent=None) -> None:
         super().__init__(parent)
         self.store = store
         self.profile: AuthProfile = store.load()
-        self._oauth_flow: ClaudeOAuthFlow | None = None
 
         self.setObjectName("HaziiDialog")
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
-        self.setWindowTitle("ResZii – KI-Provider & Anmeldung (Optional)")
-        self.setMinimumWidth(600)
+        self.setWindowTitle("ResZii – Claude Anmeldung (Optional)")
+        self.setMinimumWidth(610)
         self._build_ui()
         self._load_existing()
 
@@ -45,15 +78,15 @@ class LoginDialog(QDialog):
         root.setSpacing(14)
 
         persist_text = (
-            f"Persistenz aktiv: Zugangsdaten werden verschlüsselt unter {self.store.config_dir} gespeichert."
+            f"Persistenz aktiv: Profil wird verschlüsselt unter {self.store.config_dir} gespeichert."
             if self.store.is_persistent
-            else "Live-RAM-Modus: Zugangsdaten bleiben nur für diese Sitzung im RAM (nicht auf Datenträgern)."
+            else "Live-RAM-Modus: Anmeldung gilt nur für diese Sitzung im Arbeitsspeicher."
         )
 
         header = PageHeader(
-            "// KI-PROVIDER · OPTIONAL",
-            "ResZii KI-Steuerung verbinden",
-            "Jederzeit überspringbar — alle Backup-, rsync-, Clonezilla- und Rettungsfunktionen arbeiten 100 % offline.",
+            "// CLAUDE · OPTIONAL",
+            "ResZii mit Claude verbinden",
+            "Jederzeit überspringbar — alle Backup-, rsync-, Clonezilla- und Rettungsfunktionen laufen 100 % offline.",
         )
         root.addWidget(header)
 
@@ -67,45 +100,56 @@ class LoginDialog(QDialog):
         )
         root.addWidget(persist_lbl)
 
-        form_card = BentoCard("// KONFIGURATION", "API-Schlüssel oder OAuth-Verbindung")
+        form_card = BentoCard("// ANMELDEMODUS", "Claude-Account (Empfohlen) oder API-Key")
         form = QFormLayout()
         form.setSpacing(10)
 
         self.provider_combo = QComboBox()
-        self.provider_combo.addItem("Anthropic Claude – API-Key (Empfohlen)", "anthropic_key")
-        self.provider_combo.addItem("Anthropic Claude – OAuth-Flow (Browser)", "anthropic_oauth")
-        self.provider_combo.addItem("OpenAI API", "openai")
-        self.provider_combo.addItem("OpenRouter API", "openrouter")
-        self.provider_combo.addItem("Benutzerdefinierter OpenAI-kompatibler Endpunkt", "custom")
-        self.provider_combo.addItem("Lokales Ollama (ohne ISO-Gewichte)", "ollama")
+        self.provider_combo.addItem(
+            "Claude-Account via CLI (Empfohlen · kein API-Key)",
+            "claude_cli",
+        )
+        self.provider_combo.addItem(
+            "Anthropic Claude API-Key (optional · sk-ant-...)",
+            "anthropic_key",
+        )
         self.provider_combo.currentIndexChanged.connect(self._on_provider_changed)
-        form.addRow("Provider:", self.provider_combo)
+        form.addRow("Modus:", self.provider_combo)
 
-        self.base_url_edit = QLineEdit()
-        self.base_url_edit.setPlaceholderText("https://api.anthropic.com")
-        form.addRow("Base-URL:", self.base_url_edit)
+        # Claude Account helper box + 1-click browser sign-in button
+        cli_ok = is_claude_cli_available()
+        self.account_hint = QLabel(
+            "Nutzt dein normales Claude Pro/Max Abo direkt über die installierte Claude Code CLI.\n"
+            "Klicke auf 'Im Browser anmelden', bestätige in Chromium und klicke dann auf 'Speichern & Verbinden'."
+            if cli_ok
+            else "Hinweis: Die lokale `claude` CLI ist erst im gebooteten ResZii Live-OS installiert."
+        )
+        self.account_hint.setWordWrap(True)
+        self.account_hint.setObjectName("HintLabel")
+        form.addRow("", self.account_hint)
 
-        self.model_edit = QLineEdit()
-        self.model_edit.setPlaceholderText("claude-sonnet-4-5")
-        form.addRow("Modell:", self.model_edit)
+        self.account_login_label = QLabel("Browser-Login:")
+        self.btn_browser_login = QPushButton("Im Browser anmelden (claude auth login)")
+        self.btn_browser_login.setProperty("variant", "chip-primary")
+        self.btn_browser_login.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
+        self.btn_browser_login.clicked.connect(self._start_browser_login)
+        form.addRow(self.account_login_label, self.btn_browser_login)
 
+        self.model_combo = QComboBox()
+        self.model_combo.setEditable(True)
+        self.model_combo.addItems(["sonnet", "opus", "haiku", "claude-sonnet-4-5"])
+        form.addRow("Modell:", self.model_combo)
+
+        self.api_key_label = QLabel("API-Key:")
         self.api_key_edit = QLineEdit()
         self.api_key_edit.setEchoMode(QLineEdit.EchoMode.Password)
-        self.api_key_edit.setPlaceholderText("sk-ant-... oder API-Key")
-        form.addRow("API-Key:", self.api_key_edit)
+        self.api_key_edit.setPlaceholderText("sk-ant-...")
+        form.addRow(self.api_key_label, self.api_key_edit)
 
-        oauth_row = QHBoxLayout()
-        oauth_row.setSpacing(8)
-        self.oauth_start_btn = QPushButton("OAuth-URL im Browser öffnen")
-        self.oauth_start_btn.setProperty("variant", "chip")
-        self.oauth_start_btn.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
-        self.oauth_start_btn.clicked.connect(self._start_oauth)
-        self.oauth_code_edit = QLineEdit()
-        self.oauth_code_edit.setPlaceholderText("Autorisierungscode (code#state) hier einfügen")
-        oauth_row.addWidget(self.oauth_start_btn)
-        oauth_row.addWidget(self.oauth_code_edit, 1)
-        self.oauth_label = QLabel("Claude OAuth:")
-        form.addRow(self.oauth_label, oauth_row)
+        self.base_url_label = QLabel("Base-URL:")
+        self.base_url_edit = QLineEdit()
+        self.base_url_edit.setPlaceholderText("https://api.anthropic.com")
+        form.addRow(self.base_url_label, self.base_url_edit)
 
         form_card.body_layout.addLayout(form)
         root.addWidget(form_card)
@@ -116,8 +160,7 @@ class LoginDialog(QDialog):
         self.skip_btn.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
         self.skip_btn.clicked.connect(self._on_skip_offline)
 
-        self.logout_btn = QPushButton("Keys löschen")
-        self.logout_btn.setProperty("variant", "danger")
+        self.logout_btn = QPushButton("Abmelden")
         self.logout_btn.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
         self.logout_btn.clicked.connect(self._on_logout)
 
@@ -134,60 +177,55 @@ class LoginDialog(QDialog):
 
     def _load_existing(self) -> None:
         if self.profile.provider == "anthropic":
-            idx = 1 if self.profile.auth_mode == "oauth" else 0
-            self.provider_combo.setCurrentIndex(idx)
-        elif self.profile.provider == "openai_compatible":
-            if self.profile.base_url and "openrouter" in self.profile.base_url:
-                self.provider_combo.setCurrentIndex(3)
-            elif self.profile.base_url and "openai.com" in self.profile.base_url:
-                self.provider_combo.setCurrentIndex(2)
-            else:
-                self.provider_combo.setCurrentIndex(4)
-        elif self.profile.provider == "ollama":
-            self.provider_combo.setCurrentIndex(5)
+            self.provider_combo.setCurrentIndex(1)
         else:
             self.provider_combo.setCurrentIndex(0)
 
         self._on_provider_changed()
+        if self.profile.model:
+            self.model_combo.setCurrentText(self.profile.model)
         if self.profile.base_url:
             self.base_url_edit.setText(self.profile.base_url)
-        if self.profile.model:
-            self.model_edit.setText(self.profile.model)
         if self.profile.api_key:
             self.api_key_edit.setText(self.profile.api_key)
 
     def _on_provider_changed(self) -> None:
         mode = self.provider_combo.currentData()
-        is_oauth = mode == "anthropic_oauth"
-        is_ollama = mode == "ollama"
+        is_cli = mode == "claude_cli"
 
-        self.oauth_label.setVisible(is_oauth)
-        self.oauth_start_btn.setVisible(is_oauth)
-        self.oauth_code_edit.setVisible(is_oauth)
-        self.api_key_edit.setEnabled(not is_oauth and not is_ollama)
+        self.account_hint.setVisible(is_cli)
+        self.account_login_label.setVisible(is_cli)
+        self.btn_browser_login.setVisible(is_cli)
 
-        defaults = {
-            "anthropic_key": ("https://api.anthropic.com", "claude-sonnet-4-5"),
-            "anthropic_oauth": ("https://api.anthropic.com", "claude-sonnet-4-5"),
-            "openai": ("https://api.openai.com/v1", "gpt-4.1"),
-            "openrouter": ("https://openrouter.ai/api/v1", "anthropic/claude-sonnet-4.5"),
-            "custom": ("http://127.0.0.1:8000/v1", "custom-model"),
-            "ollama": ("http://127.0.0.1:11434", "qwen2.5:7b"),
-        }
-        url, model = defaults.get(mode, ("", ""))
-        self.base_url_edit.setText(url)
-        self.model_edit.setText(model)
+        self.api_key_label.setVisible(not is_cli)
+        self.api_key_edit.setVisible(not is_cli)
+        self.base_url_label.setVisible(not is_cli)
+        self.base_url_edit.setVisible(not is_cli)
 
-    def _start_oauth(self) -> None:
-        self._oauth_flow = ClaudeOAuthFlow()
-        url = self._oauth_flow.build_authorize_url()
-        webbrowser.open(url)
-        QMessageBox.information(
-            self,
-            "Claude OAuth",
-            f"Falls der Browser nicht automatisch geöffnet wurde, öffne bitte:\n\n{url}\n\n"
-            "Füge anschließend den angezeigten Code in das Feld ein.",
-        )
+        if is_cli:
+            if self.model_combo.currentText() in {"", "claude-sonnet-4-5"}:
+                self.model_combo.setCurrentText("sonnet")
+        else:
+            if not self.base_url_edit.text().strip():
+                self.base_url_edit.setText("https://api.anthropic.com")
+            if self.model_combo.currentText() in {"", "sonnet", "opus", "haiku"}:
+                self.model_combo.setCurrentText("claude-sonnet-4-5")
+
+    def _start_browser_login(self) -> None:
+        if _launch_claude_browser_login():
+            QMessageBox.information(
+                self,
+                "Claude-Account Anmeldung gestartet",
+                "Das Anmelde-Terminal (`claude auth login`) wurde geöffnet.\n\n"
+                "Melde dich im Browser bei claude.ai an und klicke anschließend hier auf 'Speichern & Verbinden'.",
+            )
+        else:
+            QMessageBox.warning(
+                self,
+                "Claude CLI nicht gefunden",
+                "Die `claude` Binary ist auf diesem Host nicht im PATH. "
+                "Im gebooteten ResZii Live-OS ist sie unter /usr/local/bin/claude vorinstalliert.",
+            )
 
     def _on_skip_offline(self) -> None:
         self.profile = AuthProfile(provider="offline", auth_mode="none")
@@ -198,62 +236,33 @@ class LoginDialog(QDialog):
         self.store.clear()
         self.profile = AuthProfile(provider="offline", auth_mode="none")
         self.api_key_edit.clear()
-        QMessageBox.information(self, "Abgemeldet", "Gespeicherte Zugangsdaten wurden gelöscht.")
+        QMessageBox.information(self, "Abgemeldet", "Gespeichertes ResZii-Profil wurde zurückgesetzt.")
 
     def _on_save(self) -> None:
         mode = self.provider_combo.currentData()
-        base_url = self.base_url_edit.text().strip()
-        model = self.model_edit.text().strip()
+        model = self.model_combo.currentText().strip()
 
-        if mode == "anthropic_oauth":
-            code = self.oauth_code_edit.text().strip()
-            if not code or self._oauth_flow is None:
-                QMessageBox.warning(self, "OAuth fehlt", "Bitte zuerst die OAuth-URL öffnen und den Code einfügen.")
-                return
-            try:
-                profile = self._oauth_flow.exchange_code(code)
-                if model:
-                    profile.model = model
-                self.profile = profile
-            except Exception as exc:
-                QMessageBox.critical(self, "OAuth-Fehler", f"Token-Austausch fehlgeschlagen:\n{exc}")
-                return
-        elif mode == "anthropic_key":
+        if mode == "claude_cli":
+            self.profile = AuthProfile(
+                provider="claude_cli",
+                auth_mode="claude_account",
+                model=model or "sonnet",
+            )
+        else:
             key = self.api_key_edit.text().strip()
             if not key:
-                QMessageBox.warning(self, "API-Key fehlt", "Bitte Anthropic API-Key eingeben oder 'Überspringen' wählen.")
+                QMessageBox.warning(
+                    self,
+                    "API-Key fehlt",
+                    "Bitte Anthropic API-Key eingeben oder auf 'Claude-Account via CLI' wechseln.",
+                )
                 return
             self.profile = AuthProfile(
                 provider="anthropic",
                 auth_mode="api_key",
                 api_key=key,
-                base_url=base_url or "https://api.anthropic.com",
+                base_url=self.base_url_edit.text().strip() or "https://api.anthropic.com",
                 model=model or "claude-sonnet-4-5",
-            )
-        elif mode in {"openai", "openrouter", "custom"}:
-            key = self.api_key_edit.text().strip()
-            if not key:
-                QMessageBox.warning(self, "API-Key fehlt", "Bitte API-Key eingeben.")
-                return
-            headers = (
-                {"HTTP-Referer": "https://ai-cilla.local", "X-Title": "AI-Cilla"}
-                if mode == "openrouter"
-                else {}
-            )
-            self.profile = AuthProfile(
-                provider="openai_compatible",
-                auth_mode="api_key",
-                api_key=key,
-                base_url=base_url,
-                model=model,
-                custom_headers=headers,
-            )
-        elif mode == "ollama":
-            self.profile = AuthProfile(
-                provider="ollama",
-                auth_mode="none",
-                base_url=base_url or "http://127.0.0.1:11434",
-                model=model or "qwen2.5:7b",
             )
 
         self.store.save(self.profile)

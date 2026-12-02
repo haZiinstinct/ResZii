@@ -1,4 +1,4 @@
-"""Encrypted credential & provider profile storage with LUKS persistence awareness."""
+"""Encrypted credential & provider profile storage with LUKS persistence awareness (Claude-only)."""
 
 from __future__ import annotations
 
@@ -7,6 +7,7 @@ import hashlib
 import json
 import os
 import secrets
+import shutil
 from pathlib import Path
 from typing import Literal
 from urllib.parse import urlencode
@@ -15,28 +16,35 @@ import httpx
 from cryptography.fernet import Fernet, InvalidToken
 from pydantic import BaseModel, Field
 
-ProviderType = Literal["anthropic", "openai_compatible", "ollama", "offline"]
+ProviderType = Literal["claude_cli", "anthropic", "offline"]
+
+
+def is_claude_cli_available() -> bool:
+    """Return True if the native `claude` CLI binary is installed on this system."""
+    return shutil.which("claude") is not None
 
 
 class AuthProfile(BaseModel):
     provider: ProviderType = "offline"
-    auth_mode: Literal["none", "api_key", "oauth"] = "none"
+    auth_mode: Literal["none", "claude_account", "api_key", "oauth"] = "none"
     api_key: str | None = None
     oauth_access_token: str | None = None
     oauth_refresh_token: str | None = None
     base_url: str | None = None
-    model: str = "claude-sonnet-4-5"
+    model: str = "sonnet"
     custom_headers: dict[str, str] = Field(default_factory=dict)
 
     @property
     def is_configured(self) -> bool:
         if self.provider == "offline":
             return False
-        if self.provider == "ollama":
+        if self.provider == "claude_cli":
             return True
         return bool(self.api_key or self.oauth_access_token)
 
     def masked_secret(self) -> str:
+        if self.provider == "claude_cli":
+            return "Claude-Account (Browser-Login via claude CLI)"
         secret = self.api_key or self.oauth_access_token or ""
         if not secret:
             return "(nicht gesetzt)"
@@ -137,13 +145,18 @@ class AuthStore:
     def _apply_env_overrides(profile: AuthProfile) -> AuthProfile:
         env_provider = os.environ.get("AICILLA_PROVIDER", "").strip().lower()
         anthropic_key = os.environ.get("ANTHROPIC_API_KEY", "").strip()
-        openai_key = os.environ.get("OPENAI_API_KEY", "").strip()
-        openrouter_key = os.environ.get("OPENROUTER_API_KEY", "").strip()
         custom_base = os.environ.get("AICILLA_BASE_URL", "").strip() or None
         custom_model = os.environ.get("AICILLA_MODEL", "").strip() or None
 
         if env_provider == "offline":
             return AuthProfile(provider="offline", auth_mode="none")
+
+        if env_provider in {"claude_cli", "claude", "claude_account"}:
+            return AuthProfile(
+                provider="claude_cli",
+                auth_mode="claude_account",
+                model=custom_model or "sonnet",
+            )
 
         if anthropic_key and (not profile.is_configured or env_provider == "anthropic"):
             return AuthProfile(
@@ -154,33 +167,6 @@ class AuthStore:
                 model=custom_model or "claude-sonnet-4-5",
             )
 
-        if openrouter_key and (not profile.is_configured or env_provider in {"openrouter", "openai_compatible"}):
-            return AuthProfile(
-                provider="openai_compatible",
-                auth_mode="api_key",
-                api_key=openrouter_key,
-                base_url=custom_base or "https://openrouter.ai/api/v1",
-                model=custom_model or "anthropic/claude-sonnet-4.5",
-                custom_headers={"HTTP-Referer": "https://ai-cilla.local", "X-Title": "AI-Cilla"},
-            )
-
-        if openai_key and (not profile.is_configured or env_provider in {"openai", "openai_compatible"}):
-            return AuthProfile(
-                provider="openai_compatible",
-                auth_mode="api_key",
-                api_key=openai_key,
-                base_url=custom_base or "https://api.openai.com/v1",
-                model=custom_model or "gpt-4.1",
-            )
-
-        if env_provider == "ollama":
-            return AuthProfile(
-                provider="ollama",
-                auth_mode="none",
-                base_url=custom_base or "http://127.0.0.1:11434",
-                model=custom_model or "qwen2.5:7b",
-            )
-
         return profile
 
     def clear(self) -> None:
@@ -189,7 +175,7 @@ class AuthStore:
 
 
 def generate_pkce_pair() -> tuple[str, str]:
-    """Generate RFC 7636 PKCE (code_verifier, S256 code_challenge) for Claude CLI OAuth."""
+    """Generate RFC 7636 PKCE (code_verifier, S256 code_challenge) for Claude OAuth."""
     verifier = secrets.token_urlsafe(64)
     digest = hashlib.sha256(verifier.encode("ascii")).digest()
     challenge = base64.urlsafe_b64encode(digest).rstrip(b"=").decode("ascii")
@@ -197,7 +183,7 @@ def generate_pkce_pair() -> tuple[str, str]:
 
 
 class ClaudeOAuthFlow:
-    """PKCE OAuth 2.0 flow helper for Anthropic / Claude CLI login (with external CLI fallback)."""
+    """PKCE OAuth 2.0 flow helper for Anthropic / Claude login."""
 
     DEFAULT_AUTH_URL = "https://claude.ai/oauth/authorize"
     DEFAULT_TOKEN_URL = "https://console.anthropic.com/v1/oauth/token"

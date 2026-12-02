@@ -1,0 +1,8 @@
+[Desktop Entry]
+Name=Gemini Web-App
+Comment=Öffnet gemini.google.com im eigenen App-Fenster (Chromium)
+Exec=chromium --app=https://gemini.google.com --no-first-run
+Icon=web-browser
+Terminal=false
+Type=Application
+Categories=Network;WebBrowser;

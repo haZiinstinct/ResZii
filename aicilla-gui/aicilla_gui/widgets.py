@@ -702,16 +702,15 @@ class ResourceTelemetryCard(QFrame):
         if configured:
             self.provider_dot.set_color(COLORS["green"])
             name_map = {
-                "anthropic": "Claude verbunden",
-                "openai_compatible": "API verbunden",
-                "ollama": "Ollama verbunden",
+                "claude_cli": "Claude-Account",
+                "anthropic": "Claude API",
             }
-            self.lbl_provider_state.setText(name_map.get(provider, f"{provider} aktiv"))
+            self.lbl_provider_state.setText(name_map.get(provider, "Claude aktiv"))
             self.lbl_provider_model.setText(model or provider)
         else:
             self.provider_dot.set_color(COLORS["text_faint"])
             self.lbl_provider_state.setText("Offline-Modus")
-            self.lbl_provider_model.setText("KI verbinden (optional)")
+            self.lbl_provider_model.setText("Claude verbinden (optional)")
 
 
 # ---------------------------------------------------------------------------

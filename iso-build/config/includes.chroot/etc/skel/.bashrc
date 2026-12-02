@@ -39,6 +39,7 @@ fi
 alias gs='git status -sb'
 alias gl='git log --oneline --graph --decorate -20'
 alias cc='claude'
+alias ag='agy'
 alias disks='lsblk -o NAME,MODEL,SERIAL,SIZE,FSTYPE,LABEL,MOUNTPOINT'
 alias hilfe='reszii-help'
 alias befehle='reszii-help'

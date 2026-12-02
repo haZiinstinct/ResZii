@@ -1,22 +1,25 @@
-"""Tests for aicilla-auth, aicilla-llm (Anthropic & OpenAI-compat), RescueAgent, and MCP server."""
+"""Tests for aicilla-auth, aicilla-llm (Claude Account CLI & Anthropic API), RescueAgent, and MCP server."""
 
 from __future__ import annotations
 
 import json
+import subprocess
 from pathlib import Path
 
 import httpx
+import pytest
 from aicilla_agent import MCPToolServer, RescueAgent
 from aicilla_auth import AuthProfile, AuthStore, ClaudeOAuthFlow
 from aicilla_core import AiCillaEngine
 from aicilla_llm import (
     AnthropicProvider,
     ChatMessage,
+    ClaudeCLIProvider,
     LLMProvider,
     LLMResponse,
-    OpenAICompatibleProvider,
     ToolCall,
     ToolDefinition,
+    create_provider_from_profile,
 )
 
 from tests.test_engines_mocked import FakeExecutor
@@ -40,6 +43,14 @@ def test_auth_store_encrypted_roundtrip_and_oauth_pkce(tmp_path: Path) -> None:
     assert loaded.provider == "anthropic"
     assert loaded.api_key == "sk-ant-test-1234567890"
     assert loaded.masked_secret() == "sk-ant...7890"
+
+    # Claude Account CLI mode (no API key needed)
+    cli_prof = AuthProfile(provider="claude_cli", auth_mode="claude_account", model="sonnet")
+    store.save(cli_prof)
+    loaded_cli = store.load(include_env=False)
+    assert loaded_cli.is_configured is True
+    assert loaded_cli.provider == "claude_cli"
+    assert isinstance(create_provider_from_profile(loaded_cli), ClaudeCLIProvider)
 
     # Verify PKCE OAuth URL generation
     flow = ClaudeOAuthFlow()
@@ -81,46 +92,41 @@ def test_anthropic_provider_api_key_and_oauth_mock_transport() -> None:
     assert resp.tool_calls[0].name == "inspect_storage"
 
 
-def test_openai_compatible_provider_mock_transport() -> None:
-    def handler(request: httpx.Request) -> httpx.Response:
-        assert request.url.path.endswith("/chat/completions")
-        return httpx.Response(
-            200,
-            json={
-                "model": "anthropic/claude-sonnet-4.5",
-                "choices": [
-                    {
-                        "finish_reason": "tool_calls",
-                        "message": {
-                            "role": "assistant",
-                            "content": "",
-                            "tool_calls": [
-                                {
-                                    "id": "call_1",
-                                    "type": "function",
-                                    "function": {
-                                        "name": "check_health",
-                                        "arguments": '{"device": "/dev/sda"}',
-                                    },
-                                }
-                            ],
-                        },
-                    }
-                ],
-                "usage": {"prompt_tokens": 40, "completion_tokens": 15},
-            },
-        )
+def test_claude_cli_provider_structured_tools_and_auth_error() -> None:
+    captured_cmd: list[str] = []
 
-    client = httpx.Client(transport=httpx.MockTransport(handler))
-    prov = OpenAICompatibleProvider(
-        api_key="or-key",
-        base_url="https://openrouter.ai/api/v1",
-        model="anthropic/claude-sonnet-4.5",
-        client=client,
+    def ok_runner(cmd, **kwargs) -> subprocess.CompletedProcess[str]:
+        nonlocal captured_cmd
+        captured_cmd = list(cmd)
+        payload = {
+            "type": "result",
+            "is_error": False,
+            "structured_output": {
+                "reply": "Ich prüfe zuerst die SMART-Werte.",
+                "tool_calls": [{"name": "check_health", "arguments": {"device": "/dev/sda"}}],
+            },
+        }
+        return subprocess.CompletedProcess(cmd, 0, json.dumps(payload), "")
+
+    prov = ClaudeCLIProvider(model="sonnet", binary="/usr/local/bin/claude", runner=ok_runner)
+    resp = prov.complete(
+        [ChatMessage(role="system", content="ResZii"), ChatMessage(role="user", content="SMART check")],
+        tools=[ToolDefinition(name="check_health", description="SMART check")],
     )
-    resp = prov.complete([ChatMessage(role="user", content="SMART check")])
+    assert "--tools" in captured_cmd
+    assert "--strict-mcp-config" in captured_cmd
+    assert "--json-schema" in captured_cmd
+    assert resp.content == "Ich prüfe zuerst die SMART-Werte."
+    assert len(resp.tool_calls) == 1
     assert resp.tool_calls[0].name == "check_health"
     assert resp.tool_calls[0].arguments == {"device": "/dev/sda"}
+
+    def unauth_runner(cmd, **kwargs) -> subprocess.CompletedProcess[str]:
+        return subprocess.CompletedProcess(cmd, 1, "", "Error: Not logged in. Please run claude auth login.")
+
+    prov_unauth = ClaudeCLIProvider(model="sonnet", binary="/usr/local/bin/claude", runner=unauth_runner)
+    with pytest.raises(RuntimeError, match="claude auth login"):
+        prov_unauth.complete([ChatMessage(role="user", content="Hallo")])
 
 
 class ScriptedProvider(LLMProvider):
