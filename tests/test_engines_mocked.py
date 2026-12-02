@@ -37,7 +37,7 @@ class FakeExecutor(CommandExecutor):
                     {
                         "kname": "sda",
                         "name": "/dev/sda",
-                        "size": 100 * 1024**3,
+                        "size": 1 * 1024**3,
                         "type": "disk",
                         "model": "TestSSD",
                         "serial": "SN-001",
@@ -46,14 +46,14 @@ class FakeExecutor(CommandExecutor):
                             {
                                 "kname": "sda1",
                                 "name": "/dev/sda1",
-                                "size": 512 * 1024**2,
+                                "size": 128 * 1024**2,
                                 "type": "part",
                                 "fstype": "vfat",
                             },
                             {
                                 "kname": "sda2",
                                 "name": "/dev/sda2",
-                                "size": 99 * 1024**3,
+                                "size": 896 * 1024**2,
                                 "type": "part",
                                 "fstype": "ext4",
                             },
@@ -62,7 +62,7 @@ class FakeExecutor(CommandExecutor):
                     {
                         "kname": "sdb",
                         "name": "/dev/sdb",
-                        "size": 200 * 1024**3,
+                        "size": 2 * 1024**3,
                         "type": "disk",
                         "model": "BackupHDD",
                         "serial": "SN-002",
