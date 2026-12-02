@@ -277,11 +277,12 @@ def test_mount_manager_smb_hides_password_and_cleans_cred_file(tmp_path: Path) -
     fx = FakeExecutor()
     engine = ResZiiEngine(executor=fx)
 
+    engine.mounts.allowed_mount_roots = (tmp_path.as_posix(),)
     mp = tmp_path / "nas"
     spec = MountSpec(
         protocol="smb",
         source="//192.168.1.10/backups",
-        mountpoint=str(mp),
+        mountpoint=mp.as_posix(),
         username="admin",
         password="super-secret-password",
     )

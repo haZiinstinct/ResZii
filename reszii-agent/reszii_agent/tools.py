@@ -73,8 +73,8 @@ def validate_tool_arguments(schema: dict[str, Any], args: dict[str, Any]) -> dic
         elif expected == "array":
             if not isinstance(value, list) or not all(isinstance(v, str) for v in value):
                 raise ValueError(f"'{key}' muss eine Liste von Strings sein.")
-            if any("\x00" in v or "\n" in v for v in value):
-                raise ValueError(f"'{key}' enthält Steuerzeichen.")
+            for item in value:
+                _check_string(key, item)
         if "enum" in spec and value not in spec["enum"]:
             raise ValueError(f"'{key}' muss einer von {spec['enum']} sein.")
         clean[key] = value

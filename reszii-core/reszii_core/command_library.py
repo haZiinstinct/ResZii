@@ -188,7 +188,7 @@ COMMAND_LIBRARY: tuple[CommandEntry, ...] = (
         id="sfdisk-pt-backup",
         category="Images & Klonen (Clonezilla)",
         title="Partitionstabelle (GPT/MBR) separat als kleine Datei sichern",
-        command="sudo sfdisk --dump /dev/sdX > ~/partitionstabelle-sdX.sf && sudo sgdisk --backup=~/gpt-sdX.bin /dev/sdX",
+        command="sudo sfdisk --dump /dev/sdX > ~/partitionstabelle-sdX.sf && sudo sgdisk --backup=$HOME/gpt-sdX.bin /dev/sdX",
         summary="Sichert die komplette Partitionsstruktur in Sekunden vor riskanten Partitionsänderungen.",
         flags_explained="sfdisk --dump erstellt eine lesbare Textdatei · sgdisk --backup speichert den exakten binären GPT-Header.",
         risk="readonly",
@@ -409,7 +409,8 @@ def search_commands(query: str = "", category: str | None = None) -> list[Comman
                     *entry.tags,
                 ]
             ).lower()
-            if q not in haystack:
+            # every word must match somewhere ("grub uefi" finds entries mentioning both)
+            if not all(token in haystack for token in q.split()):
                 continue
         results.append(entry)
     return results

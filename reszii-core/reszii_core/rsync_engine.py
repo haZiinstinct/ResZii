@@ -81,7 +81,7 @@ def parse_rsync_progress2(line: str, operation_id: str) -> ProgressEvent | None:
     #   1,234,567  45%   12.34MB/s    0:01:23 (xfr#42, to-chk=10/100)
     #   1.45G  78%  110.20MB/s    0:00:12 (xfr#120, ir-chk=1002/5000)
     pattern = re.compile(
-        r"^\s*([0-9][0-9,\.]*)([KMGTP]?i?B?)?\s+(\d{1,3})%\s+([0-9][0-9,\.]*)([KMGTP]?B/s)\s+(\d+:\d{2}:\d{2})(?:\s+\(([^)]*)\))?"
+        r"^\s*([0-9][0-9,\.]*)([KMGTP]?i?B?)?\s+(\d{1,3})%\s+([0-9][0-9,\.]*)([kKMGTP]?B/s)\s+(\d+:\d{2}:\d{2})(?:\s+\(([^)]*)\))?"
     )
     m = pattern.match(line)
     if not m:
@@ -269,14 +269,15 @@ class RsyncEngine:
         if link_dest and not config.fat_safe_mode:
             flags.append(f"--link-dest={link_dest}")
         for pattern in config.excludes:
-            flags.extend(["--exclude", pattern])
+            flags.append(f"--exclude={pattern}")
         if dry_run:
             flags.extend(["--dry-run", "--stats"])
         if config.extra_args:
             flags.extend(config.extra_args)
 
         target = target_dir_override or config.destination
-        return ["rsync", *flags, self._normalize_source(config.source), target]
+        # "--" ends option parsing: a path starting with "-" can never be read as an rsync option
+        return ["rsync", *flags, "--", self._normalize_source(config.source), target]
 
     def dry_run(
         self,

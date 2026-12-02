@@ -25,6 +25,12 @@ from .models import (
 from .preflight import PreFlightChecker
 from .safety import SafetyGate
 
+_WINDOWS_USER_RE = re.compile(r"[^\W_-][\w .@$-]{0,63}")
+_LINUX_USER_RE = re.compile(r"[a-z_][a-z0-9_.-]{0,31}\$?", re.IGNORECASE)
+_PART_ARG_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9.%_-]*")
+_PART_LABELS = frozenset({"gpt", "msdos"})
+_MKFS_TYPES = frozenset({"ext2", "ext3", "ext4", "vfat", "exfat", "ntfs", "xfs", "btrfs", "f2fs"})
+
 
 class RescueToolkit:
     """High-reliability system rescue actions gated by Pre-Flight and SafetyGate."""
@@ -66,6 +72,17 @@ class RescueToolkit:
             issues.append(PreFlightIssue(severity=IssueSeverity.WARNING, code="ROOT_NOT_IN_LSBLK", message=f"Root-Partition {root_partition} nicht in lsblk gefunden."))
         if disk_fp:
             dst_fps.append(disk_fp)
+        if resolved_mode == "bios" and topo.find_device(target_disk) is None:
+            issues.append(
+                PreFlightIssue(
+                    severity=IssueSeverity.ERROR,
+                    code="TARGET_NOT_A_DISK",
+                    message=(
+                        f"BIOS-Modus: {target_disk} ist kein ganzer Datenträger. "
+                        "GRUB gehört in den MBR der Platte (z. B. /dev/sda), nicht in eine Partition."
+                    ),
+                )
+            )
         if resolved_mode == "uefi" and not efi_partition:
             issues.append(PreFlightIssue(severity=IssueSeverity.ERROR, code="EFI_PART_MISSING", message="Für UEFI-Reparatur muss eine EFI-Systempartition (ESP) angegeben werden."))
 
@@ -75,7 +92,7 @@ class RescueToolkit:
         ]
         if resolved_mode == "uefi" and efi_partition:
             cmds.append(f"mount {efi_partition} /mnt/reszii-bootfix/boot/efi")
-            cmds.append("chroot /mnt/reszii-bootfix grub-install --target=x86_64-efi --efi-directory=/boot/efi --bootloader-id=ResZii-GRUB --recheck")
+            cmds.append("chroot /mnt/reszii-bootfix grub-install --target=x86_64-efi --efi-directory=/boot/efi --recheck")
         else:
             cmds.append(f"chroot /mnt/reszii-bootfix grub-install --target=i386-pc --recheck {target_disk}")
         cmds.append("chroot /mnt/reszii-bootfix update-grub")
@@ -114,12 +131,12 @@ class RescueToolkit:
 
         try:
             steps: list[list[str]] = [["mount", p["root_partition"], chroot_dir]]
-            for sub in ("dev", "proc", "sys", "run"):
-                target_sub = os.path.join(chroot_dir, sub)
-                os.makedirs(target_sub, exist_ok=True)
-                steps.append(["mount", "--bind", f"/{sub}", target_sub])
+            steps.extend(["mount", "--bind", f"/{sub}", os.path.join(chroot_dir, sub)] for sub in ("dev", "proc", "sys", "run"))
 
             for cmd in steps:
+                if cmd[1] == "--bind":
+                    # only after the root mount: otherwise the directories land in the temp dir below it
+                    os.makedirs(cmd[-1], exist_ok=True)
                 r = self.executor.run(cmd, timeout=30)
                 executed.append(r.command_str)
                 if r.returncode != 0:
@@ -244,6 +261,10 @@ class RescueToolkit:
         mountpoint: str,
         username: str,
     ) -> ActionPlan:
+        # The name ends up in argv (chntpw -u) or in a "user:password" line for chpasswd.
+        name_re = _WINDOWS_USER_RE if os_type == "windows" else _LINUX_USER_RE
+        if not name_re.fullmatch(username):
+            raise ValueError(f"Ungültiger Benutzername: {username!r}")
         if os_type == "windows":
             sam = os.path.join(mountpoint, "Windows", "System32", "config", "SAM")
             preview = [f"chntpw -u {username} {sam} (Passwort leeren & Konto entsperren)"]
@@ -275,6 +296,13 @@ class RescueToolkit:
         *,
         new_linux_password: str | None = None,
     ) -> JobResult:
+        # Validate before the single-use token is consumed, so a typo does not burn the approval.
+        pending = self.safety_gate.get_plan(plan_id)
+        if pending is not None and pending.parameters.get("os_type") == "linux":
+            if not new_linux_password:
+                raise ValueError("Für Linux-Passwort-Reset muss `new_linux_password` übergeben werden.")
+            if "\n" in new_linux_password or "\r" in new_linux_password:
+                raise ValueError("Das neue Passwort darf keine Zeilenumbrüche enthalten.")
         plan = self.safety_gate.require_approved(plan_id, approval_token)
         p = plan.parameters
         op_id = f"pwreset-{uuid.uuid4().hex[:8]}"
@@ -304,8 +332,20 @@ class RescueToolkit:
             if os.path.isfile(sam) and not os.path.exists(sam_bak):
                 try:
                     shutil.copy2(sam, sam_bak)
-                except OSError:
-                    pass
+                except OSError as exc:
+                    # Never edit the hive without a way back.
+                    finished = utc_now()
+                    return JobResult(
+                        operation_id=op_id,
+                        engine=OperationEngine.RESCUE,
+                        success=False,
+                        returncode=1,
+                        summary="SAM-Sicherung fehlgeschlagen - Passwort-Reset abgebrochen.",
+                        started_at=started,
+                        finished_at=finished,
+                        duration_seconds=(finished - started).total_seconds(),
+                        error_message=f"Konnte {sam_bak} nicht anlegen: {exc}",
+                    )
             # chntpw interactive script: 1 (clear password), 2 (unlock), q (quit), y (write hive)
             res = self.executor.run(
                 ["chntpw", "-u", p["username"], sam],
@@ -508,7 +548,22 @@ class RescueToolkit:
         operation: Literal["mklabel", "mkpart", "fsck", "mkfs"],
         args: list[str] | None = None,
     ) -> ActionPlan:
-        extra = list(args or [])
+        extra = [str(a) for a in (args or [])]
+        # These tokens become argv of parted/mkfs: allow plain words only (no options, no paths, no second device).
+        for token in extra:
+            if not _PART_ARG_RE.fullmatch(token):
+                raise ValueError(f"Ungültiges Argument für {operation}: {token!r}")
+        if operation == "mklabel" and (len(extra) > 1 or (extra and extra[0] not in _PART_LABELS)):
+            raise ValueError(f"mklabel erlaubt nur: {', '.join(sorted(_PART_LABELS))}")
+        if operation == "mkfs" and extra and extra[0] not in _MKFS_TYPES:
+            # The type is part of the program name (mkfs.<type>): never build it from free text.
+            raise ValueError(f"mkfs unterstützt nur: {', '.join(sorted(_MKFS_TYPES))}")
+        if operation == "mkfs" and len(extra) > 1:
+            raise ValueError("mkfs akzeptiert nur den Dateisystemtyp als Argument.")
+        if operation == "fsck" and extra:
+            raise ValueError("fsck akzeptiert keine zusätzlichen Argumente.")
+        if operation == "mkpart" and not extra:
+            raise ValueError("mkpart benötigt Argumente, z. B. ['primary', 'ext4', '1MiB', '100%'].")
         topo = self.preflight.storage.inspect()
         pf = self.preflight.check_block_job(
             mode="clone",
@@ -523,7 +578,7 @@ class RescueToolkit:
             cmd = ["fsck", "-f", "-y", device]
         elif operation == "mkfs":
             fstype = extra[0] if extra else "ext4"
-            cmd = [f"mkfs.{fstype}", *extra[1:], device]
+            cmd = [f"mkfs.{fstype}", device]
         else:
             raise ValueError(f"Unbekannte Partitions-Operation: {operation}")
 
@@ -535,7 +590,8 @@ class RescueToolkit:
             commands_preview=[format_command(cmd)],
             parameters={"device": device, "operation": operation, "cmd": cmd},
             preflight=pf,
-            destructive=(operation != "fsck"),
+            # fsck -y rewrites filesystem structures without asking: that is a write action, too
+            destructive=True,
             requires_double_confirm=(operation in {"mklabel", "mkfs"}),
         )
 
@@ -544,9 +600,11 @@ class RescueToolkit:
         cmd = plan.parameters["cmd"]
         op_id = f"part-{uuid.uuid4().hex[:8]}"
         started = utc_now()
-        res = self.executor.run(cmd, timeout=300)
+        # fsck/mkfs on large or failing disks takes far longer than a few minutes; killing it midway is worse
+        res = self.executor.run(cmd, timeout=6 * 3600)
         finished = utc_now()
-        ok = res.returncode == 0
+        # fsck: bit 0 (errors corrected) and bit 1 (reboot suggested) are success, >= 4 means errors remain
+        ok = res.returncode == 0 or (plan.parameters["operation"] == "fsck" and 0 < res.returncode < 4)
         return JobResult(
             operation_id=op_id,
             engine=OperationEngine.RESCUE,

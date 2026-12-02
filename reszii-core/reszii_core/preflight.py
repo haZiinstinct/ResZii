@@ -84,13 +84,34 @@ class PreFlightChecker:
 
     def _detect_live_boot_disk(self, topo: StorageTopology) -> str:
         """Detect physical disk backing the active Live-OS USB stick (empty if running in toram)."""
-        for live_mp in ("/run/live/medium", "/lib/live/mount/medium"):
+        # findiso/fromiso: the medium itself is a loop device, the ISO file lives on the disk mounted below
+        for live_mp in ("/run/live/medium", "/run/live/findiso", "/run/live/fromiso", "/lib/live/mount/medium"):
             if not os.path.isdir(live_mp):
                 continue
             dev, _mp, _opts = self.storage.get_mount_options(live_mp)
             if dev and dev.startswith("/dev/") and not dev.startswith("/dev/shm") and not dev.startswith("/dev/loop"):
                 return self._parent_disk_for(dev, topo)
         return ""
+
+    @staticmethod
+    def busy_mounts(device: str, topo: StorageTopology) -> list[str]:
+        """Active mounts (incl. swap) on `device` and everything stacked on it (partitions, LUKS, LVM, RAID)."""
+        blk = topo.find_device(device)
+        if blk:
+            busy = [f"{blk.device} @ {blk.mountpoint}"] if blk.mountpoint else []
+            return busy + [f"{p.device} @ {p.mountpoint}" for p in blk.partitions if p.mountpoint]
+        parent, part = topo.find_partition(device)
+        if not parent or not part:
+            return []
+        members = {part.device}
+        grew = True
+        while grew:  # transitive closure over nested volumes
+            grew = False
+            for cand in parent.partitions:
+                if cand.container_device in members and cand.device not in members:
+                    members.add(cand.device)
+                    grew = True
+        return [f"{p.device} @ {p.mountpoint}" for p in parent.partitions if p.device in members and p.mountpoint]
 
     def check_rsync_job(
         self,
@@ -147,6 +168,17 @@ class PreFlightChecker:
             try:
                 src_real = Path(source).resolve()
                 dst_real = Path(destination).resolve()
+                if dst_real != src_real and dst_real in src_real.parents:
+                    issues.append(
+                        PreFlightIssue(
+                            severity=IssueSeverity.ERROR,
+                            code="SOURCE_INSIDE_DEST",
+                            message=(
+                                f"Die Quelle ({source}) liegt innerhalb des Ziels ({destination}) - "
+                                "ein Sync mit --delete würde die Quelle selbst gefährden."
+                            ),
+                        )
+                    )
                 if dst_real == src_real or src_real in dst_real.parents:
                     issues.append(
                         PreFlightIssue(
@@ -166,7 +198,10 @@ class PreFlightChecker:
         margin = self._compute_margin(required_bytes or 0)
         if not dst_is_remote:
             available_bytes = get_path_free_bytes(destination)
-            dst_dev, dst_mp, dst_opts = self.storage.get_mount_options(destination)
+            dst_probe = Path(destination)
+            while not dst_probe.exists() and dst_probe.parent != dst_probe:
+                dst_probe = dst_probe.parent
+            dst_dev, dst_mp, dst_opts = self.storage.get_mount_options(str(dst_probe))
             if dst_dev:
                 fp = topology.find_fingerprint(dst_dev) if topology else None
                 if fp is None:
@@ -330,27 +365,20 @@ class PreFlightChecker:
                             message=f"Zielgerät {target_device} ist schreibgeschützt (read-only).",
                         )
                     )
-                # Ensure target device has no mounted partitions
-                dst_blk = topo.find_device(target_device)
-                if dst_blk:
-                    busy = [f"{p.device} @ {p.mountpoint}" for p in dst_blk.partitions if p.mountpoint]
-                    if busy:
-                        issues.append(
-                            PreFlightIssue(
-                                severity=IssueSeverity.ERROR,
-                                code="TARGET_MOUNTED",
-                                message=(
-                                    f"Zielgerät {target_device} hat aktive Mounts ({', '.join(busy)}). "
-                                    "Bitte zuerst sicher aushängen."
-                                ),
-                            )
-                        )
-                elif dst_fp.mountpoint:
+                # Ensure nothing on the target is in use: the disk itself (no partition table), its partitions,
+                # swap, and volumes stacked on top (LUKS/LVM/RAID)
+                busy = self.busy_mounts(target_device, topo)
+                if not busy and dst_fp.mountpoint:
+                    busy = [f"{target_device} @ {dst_fp.mountpoint}"]
+                if busy:
                     issues.append(
                         PreFlightIssue(
                             severity=IssueSeverity.ERROR,
                             code="TARGET_MOUNTED",
-                            message=f"Zielpartition {target_device} ist noch unter {dst_fp.mountpoint} gemountet.",
+                            message=(
+                                f"Zielgerät {target_device} hat aktive Mounts ({', '.join(busy)}). "
+                                "Bitte zuerst sicher aushängen."
+                            ),
                         )
                     )
             else:

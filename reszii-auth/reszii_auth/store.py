@@ -7,6 +7,7 @@ import os
 import shutil
 from pathlib import Path
 from typing import Literal
+from urllib.parse import urlsplit
 
 from cryptography.fernet import Fernet, InvalidToken
 from pydantic import BaseModel
@@ -28,9 +29,20 @@ def normalize_base_url(base_url: str | None) -> str:
     url = (base_url or "").strip().rstrip("/")
     if not url:
         return DEFAULT_API_BASE_URL
-    if url.startswith(("https://", "http://localhost", "http://127.0.0.1")):
-        return url
-    raise ValueError(f"Unsichere Base-URL abgelehnt (nur https:// erlaubt): {url}")
+    try:
+        parts = urlsplit(url)
+        host = parts.hostname or ""
+        _ = parts.port  # raises ValueError for a malformed port
+    except ValueError:
+        host, parts = "", None
+    # Compare the parsed host exactly: a prefix check would accept "http://localhost.evil.example" or
+    # "http://127.0.0.1@evil.example" and send the API key there in clear text.
+    if parts is not None and host and parts.username is None and parts.password is None:
+        if parts.scheme == "https":
+            return url
+        if parts.scheme == "http" and host in {"localhost", "127.0.0.1", "::1"}:
+            return url
+    raise ValueError(f"Unsichere Base-URL abgelehnt (nur https:// erlaubt, keine Zugangsdaten in der URL): {url}")
 
 
 class AuthProfile(BaseModel):
