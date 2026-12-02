@@ -130,10 +130,16 @@ fi
 
 # An ISO that is still open elsewhere (VM, Rufus, mounted image) cannot be replaced on Windows hosts:
 # keep the fresh build under a second name instead of losing a 40-minute build.
-if ! mv -f "${BUILT_ISO}" "${OUT_DIR}/${ISO_NAME}" 2>/dev/null; then
+if ! mv -f "${BUILT_ISO}" "${OUT_DIR}/${ISO_NAME}"; then
+    # CI must never publish under a second name next to a stale artifact
+    if [[ -n "${CI:-}" ]]; then
+        echo "FEHLER: ${OUT_DIR}/${ISO_NAME} konnte nicht ersetzt werden." >&2
+        exit 1
+    fi
     LOCKED_NAME="${ISO_NAME}"
     ISO_NAME="reszii-${VERSION}-${ARCH}-$(date +%Y%m%d-%H%M%S).iso"
-    echo "WARNUNG: ${OUT_DIR}/${LOCKED_NAME} ist gesperrt (VM/Rufus/eingehaengt?) - speichere als ${ISO_NAME}" >&2
+    echo "WARNUNG: ${OUT_DIR}/${LOCKED_NAME} ist gesperrt (VM/Rufus/eingehaengt?) und VERALTET." >&2
+    echo "WARNUNG: Der neue Build liegt unter ${OUT_DIR}/${ISO_NAME} - die alte Datei nicht mehr verwenden." >&2
     mv -f "${BUILT_ISO}" "${OUT_DIR}/${ISO_NAME}"
 fi
 (cd "${OUT_DIR}" && sha256sum "${ISO_NAME}" > "${ISO_NAME}.sha256")
