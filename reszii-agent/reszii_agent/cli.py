@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import getpass
 import json
 import sys
 
@@ -137,20 +138,28 @@ def main(argv: list[str] | None = None) -> int:
         return 0 if res.success else 1
 
     if args.command == "chat":
-        profile = AuthStore().load()
+        store = AuthStore()
+        profile = store.load()
+        if store.last_load_error:
+            print(f"Warnung: {store.last_load_error}", file=sys.stderr)
         provider = create_provider_from_profile(profile)
-        agent = RescueAgent(engine, provider)
+        agent = RescueAgent(
+            engine,
+            provider,
+            secret_callback=lambda plan: getpass.getpass(f"Passwort/Passphrase für '{plan.title}': "),
+        )
 
         def _ask_approval(plan):
             return engine.safety_gate.prompt_cli_confirmation(plan)
 
+        def _run_turn(text: str, **kwargs):
+            try:
+                return agent.chat(text, approval_callback=_ask_approval, on_progress=_print_progress, **kwargs).reply
+            except Exception as exc:  # provider/network errors must not kill the REPL
+                return f"Fehler: {exc}"
+
         if args.prompt:
-            turn = agent.chat(
-                " ".join(args.prompt),
-                approval_callback=_ask_approval,
-                on_progress=_print_progress,
-            )
-            print(turn.reply)
+            print(_run_turn(" ".join(args.prompt)))
             return 0
 
         print(f"=== ResZii Rescue Commander ({profile.provider} / {profile.model}) ===")
@@ -165,13 +174,11 @@ def main(argv: list[str] | None = None) -> int:
                 continue
             if user_in.lower() in {"exit", "quit", ":q"}:
                 break
-            turn = agent.chat(
+            reply = _run_turn(
                 user_in,
-                approval_callback=_ask_approval,
-                on_progress=_print_progress,
                 on_tool_event=lambda r: print(f"  [Tool:{r.category}] {r.tool_name}({json.dumps(r.arguments)})"),
             )
-            print("\n" + turn.reply)
+            print("\n" + reply)
         return 0
 
     if args.command == "mcp":

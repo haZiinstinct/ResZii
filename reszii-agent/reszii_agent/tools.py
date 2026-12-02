@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import threading
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -19,6 +20,65 @@ from reszii_core import (
 from reszii_llm import ToolDefinition
 
 ToolCategory = Literal["read_only", "write_action"]
+
+# Arguments that must name a block device; everything else that is a string must at least not look like an option.
+_DEVICE_ARGS = frozenset({"device", "root_partition", "target_disk", "efi_partition"})
+_DEVICE_RE = re.compile(r"/dev/[A-Za-z0-9][A-Za-z0-9/_.:+-]*")
+_FREE_TEXT_ARGS = frozenset({"notes"})
+
+
+def _check_string(key: str, value: str) -> None:
+    if "\x00" in value or "\n" in value or "\r" in value:
+        raise ValueError(f"'{key}' enthält Steuerzeichen.")
+    if key in _DEVICE_ARGS:
+        if not _DEVICE_RE.fullmatch(value) or ".." in value:
+            raise ValueError(f"'{key}' muss ein Blockgerät unter /dev/ sein (erhalten: {value!r}).")
+    elif key not in _FREE_TEXT_ARGS and value.startswith("-"):
+        # Tool arguments come from an LLM (and thus possibly from injected text such as a partition label):
+        # a leading dash would be parsed as a command-line option by rsync, smartctl, mount, ...
+        raise ValueError(f"'{key}' darf nicht mit '-' beginnen (erhalten: {value!r}).")
+
+
+def validate_tool_arguments(schema: dict[str, Any], args: dict[str, Any]) -> dict[str, Any]:
+    """Validate/coerce LLM-supplied arguments against the tool's JSON schema (strict subset we use)."""
+    props: dict[str, Any] = schema.get("properties") or {}
+    unknown = sorted(set(args) - set(props))
+    if unknown:
+        raise ValueError(f"unbekannte Parameter: {', '.join(unknown)}")
+    missing = [k for k in schema.get("required") or [] if args.get(k) in (None, "")]
+    if missing:
+        raise ValueError(f"Pflichtparameter fehlen: {', '.join(missing)}")
+
+    clean: dict[str, Any] = {}
+    for key, value in args.items():
+        if value is None:
+            continue
+        spec = props[key]
+        expected = spec.get("type")
+        if expected == "boolean":
+            # bool("false") would be True - accept real booleans and the two literal strings only.
+            if isinstance(value, str) and value.strip().lower() in {"true", "false"}:
+                value = value.strip().lower() == "true"
+            if not isinstance(value, bool):
+                raise ValueError(f"'{key}' muss true oder false sein.")
+        elif expected == "integer":
+            if isinstance(value, str) and value.strip().lstrip("+").isdigit():
+                value = int(value)
+            if isinstance(value, bool) or not isinstance(value, int):
+                raise ValueError(f"'{key}' muss eine ganze Zahl sein.")
+        elif expected == "string":
+            if not isinstance(value, str):
+                raise ValueError(f"'{key}' muss ein String sein.")
+            _check_string(key, value)
+        elif expected == "array":
+            if not isinstance(value, list) or not all(isinstance(v, str) for v in value):
+                raise ValueError(f"'{key}' muss eine Liste von Strings sein.")
+            if any("\x00" in v or "\n" in v for v in value):
+                raise ValueError(f"'{key}' enthält Steuerzeichen.")
+        if "enum" in spec and value not in spec["enum"]:
+            raise ValueError(f"'{key}' muss einer von {spec['enum']} sein.")
+        clean[key] = value
+    return clean
 
 
 @dataclass
@@ -88,6 +148,15 @@ class ToolRegistry:
                 tool_name=name,
                 category="read_only",
                 payload={"error": f"Unbekanntes Tool: {name}"},
+            )
+
+        try:
+            args = validate_tool_arguments(tool.definition.input_schema, args)
+        except ValueError as exc:
+            return ToolDispatchOutcome(
+                tool_name=name,
+                category=tool.category,
+                payload={"error": f"Ungültige Argumente für {name}: {exc}"},
             )
 
         if tool.category == "read_only":
