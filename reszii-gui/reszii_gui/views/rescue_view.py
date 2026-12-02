@@ -370,6 +370,9 @@ class RescueView(QWidget):
         self.pw_new.setEchoMode(QLineEdit.EchoMode.Password)
         self.pw_new.setPlaceholderText("Neues Passwort (nur für Linux erforderlich)")
         form.addRow("Neues Passwort (Linux):", self.pw_new)
+        # chntpw only clears the Windows password: the field is meaningless there
+        self.pw_new.setEnabled(False)
+        self.pw_os.currentIndexChanged.connect(lambda _i: self.pw_new.setEnabled(self.pw_os.currentData() == "linux"))
         card.body_layout.addLayout(form)
 
         btns = QHBoxLayout()

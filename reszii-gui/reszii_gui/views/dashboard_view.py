@@ -297,11 +297,12 @@ class DashboardView(QWidget):
         ip_str = _read_local_ips()
         online = not ip_str.startswith("Offline")
         self.card_network.add_kv_row("IP-Adresse", ip_str, COLORS["green"] if online else COLORS["text_dim"])
-        ssh_bin = shutil.which("sshd") or shutil.which("ssh")
+        # The live system only starts sshd on request (reszii-ssh-enable.sh): show the real state
+        ssh_on = os.path.exists("/run/sshd.pid")
         self.card_network.add_kv_row(
             "SSH-Server",
-            "installiert (Port 22)" if ssh_bin else "nicht aktiv",
-            COLORS["green"] if ssh_bin else COLORS["text_dim"],
+            "aktiv (Port 22)" if ssh_on else "aus · sudo reszii-ssh-enable.sh",
+            COLORS["amber"] if ssh_on else COLORS["text_dim"],
         )
         nm_bin = shutil.which("nmcli")
         self.card_network.add_kv_row(

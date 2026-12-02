@@ -262,6 +262,7 @@ class AICommanderView(QWidget):
             f"QTextBrowser {{ background-color: {COLORS['bg_darker']}; border: 1px solid {COLORS['border']}; "
             f"border-radius: 10px; padding: 12px; font-size: 13px; color: {COLORS['text']}; }}"
         )
+        self.transcript.setMinimumHeight(130)
         chat_card.body_layout.addWidget(self.transcript, 1)
 
         # Pending Safety Gate cards container

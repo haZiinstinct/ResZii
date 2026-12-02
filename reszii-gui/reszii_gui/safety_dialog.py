@@ -95,7 +95,9 @@ class SafetyGateDialog(QDialog):
 
         pf_view = QPlainTextEdit("\n".join(details) or "Keine Pre-Flight-Warnungen.")
         pf_view.setReadOnly(True)
-        pf_view.setMaximumHeight(150)
+        pf_view.setLineWrapMode(QPlainTextEdit.LineWrapMode.NoWrap)
+        # Source and target identity must be readable without scrolling - that is what the user confirms
+        pf_view.setFixedHeight(min(300, 34 + 19 * max(3, len(details))))
         pf_view.setStyleSheet(
             f"font-family: 'JetBrains Mono', monospace; font-size: 11.5px; color: {COLORS['text']};"
         )

@@ -242,6 +242,7 @@ class BackupSyncView(QWidget):
         dry_card.body_layout.addLayout(act_row)
 
         layout.addWidget(dry_card)
+        layout.addStretch()
         return page
 
     # ------------------------------------------------------------------

@@ -332,7 +332,8 @@ class BentoCard(QFrame):
         self.body_layout = QVBoxLayout()
         self.body_layout.setContentsMargins(0, 0, 0, 0)
         self.body_layout.setSpacing(8)
-        self.root_layout.addLayout(self.body_layout)
+        # Extra height goes to the body, so eyebrow and title stay together in stretched cards
+        self.root_layout.addLayout(self.body_layout, 1)
 
     def set_title(self, text: str) -> None:
         if self.title_lbl is None:
