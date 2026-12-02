@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
-from collections.abc import Iterator
 from typing import Any, Literal
 
 from pydantic import BaseModel, Field
+
+DEFAULT_MAX_TOKENS = 16000
 
 
 class ToolDefinition(BaseModel):
@@ -31,6 +32,9 @@ class ChatMessage(BaseModel):
     tool_calls: list[ToolCall] = Field(default_factory=list)
     tool_call_id: str | None = None
     tool_name: str | None = None
+    # Provider-native content blocks of an assistant turn (thinking, tool_use, ...). Providers that
+    # need them replayed unchanged (Anthropic API) read this; others ignore it.
+    raw_content: list[Any] | None = Field(default=None, exclude=True, repr=False)
 
 
 class LLMResponse(BaseModel):
@@ -39,12 +43,7 @@ class LLMResponse(BaseModel):
     stop_reason: str = "end_turn"
     model: str = ""
     usage: dict[str, int] = Field(default_factory=dict)
-
-
-class StreamChunk(BaseModel):
-    text_delta: str = ""
-    done: bool = False
-    response: LLMResponse | None = None
+    raw_content: list[Any] | None = Field(default=None, exclude=True, repr=False)
 
 
 class LLMProvider(ABC):
@@ -61,30 +60,6 @@ class LLMProvider(ABC):
         messages: list[ChatMessage],
         *,
         tools: list[ToolDefinition] | None = None,
-        temperature: float = 0.1,
-        max_tokens: int = 2048,
+        max_tokens: int = DEFAULT_MAX_TOKENS,
     ) -> LLMResponse:
         """Perform a single chat completion with optional structured tool definitions."""
-
-    def stream(
-        self,
-        messages: list[ChatMessage],
-        *,
-        tools: list[ToolDefinition] | None = None,
-        temperature: float = 0.1,
-        max_tokens: int = 2048,
-    ) -> Iterator[StreamChunk]:
-        """Default streaming implementation falling back to `complete()`."""
-        resp = self.complete(
-            messages,
-            tools=tools,
-            temperature=temperature,
-            max_tokens=max_tokens,
-        )
-        if resp.content:
-            yield StreamChunk(text_delta=resp.content, done=False)
-        yield StreamChunk(text_delta="", done=True, response=resp)
-
-    def health_check(self) -> tuple[bool, str]:
-        """Return (is_healthy, status_message)."""
-        return True, f"{self.provider_name} ({self.model}) bereit"

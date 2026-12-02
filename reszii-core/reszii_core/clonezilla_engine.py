@@ -29,6 +29,8 @@ from .models import (
 from .preflight import PreFlightChecker, get_path_free_bytes
 from .safety import SafetyGate
 
+IMAGE_NAME_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
+
 
 def _hms_to_sec(hms: str) -> int | None:
     parts = hms.split(":")
@@ -387,6 +389,7 @@ class ClonezillaEngine:
                 "-sfsck",
                 "-senc",
                 "-batch",
+                "-nogui",
                 "-p",
                 "command",
             ]
@@ -410,6 +413,7 @@ class ClonezillaEngine:
                 "-sfsck",
                 "-senc",
                 "-batch",
+                "-nogui",
                 "-p",
                 "command",
             ]
@@ -433,6 +437,7 @@ class ClonezillaEngine:
                 "-r",
                 "-j2",
                 "-batch",
+                "-nogui",
                 "-p",
                 "command",
             ]
@@ -443,6 +448,7 @@ class ClonezillaEngine:
 
         if config.mode == "restoreparts":
             parts = [self._short_dev(p) for p in (config.partitions or [config.target])]
+            # -k: never re-create the target disk's partition table when only restoring single partitions
             cmd = [
                 "ocs-sr",
                 *repo_args,
@@ -451,7 +457,9 @@ class ClonezillaEngine:
                 "-e2",
                 "-r",
                 "-j2",
+                "-k",
                 "-batch",
+                "-nogui",
                 "-p",
                 "command",
             ]
@@ -472,9 +480,11 @@ class ClonezillaEngine:
                 "-r",
                 "-j2",
                 "-sfsck",
+                "-nogui",
                 "-f",
                 self._short_dev(config.source),
-                "-t",
+                # -d is the target; `-t` would mean --no-restore-mbr and leave the clone without a destination
+                "-d",
                 self._short_dev(config.target),
             ]
             if config.rescue_mode:
@@ -501,11 +511,16 @@ class ClonezillaEngine:
         failed_parts: list[str] = []
 
         for part in info.partitions:
-            if part.image_type != "partclone" or not part.files:
+            if part.image_type == "missing" or (part.image_type == "partclone" and not part.files):
+                failed_parts.append(f"{part.partition_name} (Datei fehlt)")
+                continue
+            if part.image_type != "partclone":
                 continue
             cat_cmd = ["cat", *part.files]
             decomp_cmd = get_decompression_command(part.compression)
-            chk_cmd = ["partclone.chkimg", "--source", "-"]
+            # partclone.dd streams are raw (no partclone header): only the compressed stream can be checked
+            is_raw_dd = part.filesystem == "dd"
+            chk_cmd = ["sh", "-c", "cat >/dev/null"] if is_raw_dd else ["partclone.chkimg", "--source", "-"]
             commands.append(
                 f"{format_command(cat_cmd)} | {format_command(decomp_cmd)} | {format_command(chk_cmd)}"
             )
@@ -554,9 +569,28 @@ class ClonezillaEngine:
 
         extra_pf_issues: list[PreFlightIssue] = []
 
+        image_name = config.target if config.mode in {"savedisk", "saveparts"} else config.source
+        if config.mode != "clone" and not IMAGE_NAME_RE.fullmatch(image_name):
+            # The name is joined onto the repository path: "../x" or "/etc" would escape it.
+            raise ValueError(
+                f"Ungültiger Image-Name '{image_name}': erlaubt sind Buchstaben, Ziffern, '.', '_' und '-' "
+                "(kein Pfad)."
+            )
+
         if config.mode in {"savedisk", "saveparts"}:
             src_dev = config.source
             image_dir = config.image_repo_dir
+            existing = os.path.join(config.image_repo_dir, config.target)
+            if os.path.isdir(existing) and os.listdir(existing):
+                # Mixing old and new split files (*.aa, *.ab, ...) silently corrupts the image.
+                extra_pf_issues.append(
+                    PreFlightIssue(
+                        severity=IssueSeverity.ERROR,
+                        code="IMAGE_ALREADY_EXISTS",
+                        message=f"Image-Verzeichnis existiert bereits und ist nicht leer: {existing}",
+                        remediation="Anderen Image-Namen wählen oder das alte Image vorher bewusst löschen.",
+                    )
+                )
         elif config.mode in {"restoredisk", "restoreparts"}:
             dst_dev = config.target
             image_dir = os.path.join(config.image_repo_dir, config.source)
@@ -614,18 +648,27 @@ class ClonezillaEngine:
             pf.issues.extend(extra_pf_issues)
             pf.passed = not any(i.severity == IssueSeverity.ERROR for i in pf.issues)
 
-        ocs_cmd = self.build_ocs_command(config)
+        runs_direct_partclone = config.mode == "savedisk" and not config.use_ocs_sr
+        if runs_direct_partclone:
+            # Show what really runs, not the ocs-sr command that is skipped in this mode.
+            comp_preview = format_command(get_compression_command(config.compression, config.compression_level)[0])
+            preview = [
+                f"partclone.<fs> --clone --source {config.source}<N> --output - | {comp_preview} | "
+                f"split --bytes={config.split_mb}MB - {os.path.join(config.image_repo_dir, config.target)}/<part>...",
+            ]
+        else:
+            preview = [format_command(self.build_ocs_command(config))]
         destructive = config.mode in {"restoredisk", "restoreparts", "clone"}
 
         return self.safety_gate.create_plan(
             action_type="run_clonezilla_job",
-            engine=OperationEngine.CLONEZILLA_OCS if config.use_ocs_sr else OperationEngine.PARTCLONE,
+            engine=OperationEngine.PARTCLONE if runs_direct_partclone else OperationEngine.CLONEZILLA_OCS,
             title=f"Clonezilla Job ({config.mode})",
             description=(
                 f"Block-Operation '{config.mode}': Quelle={config.source} -> Ziel={config.target} "
                 f"(Repo: {config.image_repo_dir}, Kompression: {config.compression})"
             ),
-            commands_preview=[format_command(ocs_cmd)],
+            commands_preview=preview,
             parameters={
                 "mode": config.mode,
                 "source": config.source,
@@ -701,7 +744,6 @@ class ClonezillaEngine:
             on_stdout_line=_on_line,
             on_stderr_line=_on_line,
             cancel_event=cancel_event,
-            extra_env={"ocs_repository": cfg.image_repo_dir},
         )
         finished = utc_now()
         ok = res.returncode == 0 and not res.cancelled
@@ -786,15 +828,34 @@ class ClonezillaEngine:
             (["parted", "--script", cfg.source, "unit", "compact", "print"], dest_dir / f"{short_disk}-pt.parted.compact"),
             (["blkid"], dest_dir / "blkid.list"),
         ]
-        for mcmd, out_file in meta_cmds:
+        meta_errors: list[str] = []
+        for idx, (mcmd, out_file) in enumerate(meta_cmds):
             r = self.executor.run(mcmd, timeout=30)
             commands.append(r.command_str)
             if r.returncode == 0:
                 out_file.write_text(r.stdout, encoding="utf-8")
+            elif idx == 0:
+                meta_errors.append(f"sfdisk --dump: {r.stderr.strip()[:200]}")
 
         mbr_cmd = ["dd", f"if={cfg.source}", f"of={dest_dir / (short_disk + '-mbr')}", "bs=512", "count=1"]
         r_mbr = self.executor.run(mbr_cmd, timeout=30)
         commands.append(r_mbr.command_str)
+        if r_mbr.returncode != 0:
+            meta_errors.append(f"MBR-Sicherung: {r_mbr.stderr.strip()[:200]}")
+        if meta_errors:
+            # Without the partition table the image cannot be restored as a disk: fail loudly, not silently.
+            return JobResult(
+                operation_id=op_id,
+                engine=OperationEngine.PARTCLONE,
+                success=False,
+                returncode=1,
+                summary="Partitionstabelle konnte nicht gesichert werden - Image wäre nicht wiederherstellbar.",
+                started_at=started,
+                finished_at=utc_now(),
+                output_path=str(dest_dir),
+                commands_executed=commands,
+                error_message="; ".join(meta_errors),
+            )
 
         if blk.partition_table.lower() == "gpt" and self.executor.which("sgdisk"):
             sg_cmd = ["sgdisk", "--backup", str(dest_dir / f"{short_disk}-gpt.gdisk"), cfg.source]
@@ -836,7 +897,8 @@ class ClonezillaEngine:
                     ptcl_cmd.append("--rescue")
                 prefix = str(dest_dir / f"{short_part}.dd-ptcl-img.{comp_suffix}.")
 
-            split_cmd = ["split", "--suffix-length=2", f"--bytes={cfg.split_mb}M", "-", prefix]
+            # Decimal MB like Clonezilla: 4096 MiB would be exactly 4 GiB and exceed the FAT32 file size limit
+            split_cmd = ["split", "--suffix-length=2", f"--bytes={cfg.split_mb}MB", "-", prefix]
             commands.append(
                 f"{format_command(ptcl_cmd)} | {format_command(comp_cmd)} | {format_command(split_cmd)}"
             )
@@ -891,7 +953,7 @@ class MountedImageSession:
     image_dir: str
     partition_name: str
     mountpoint: str
-    method: Literal["partclone-nbd", "loop"]
+    method: Literal["loop"]
     loop_device: str | None = None
     temp_raw_file: str | None = None
 
@@ -952,11 +1014,12 @@ class ImageExplorer:
 
             lo = self.executor.run(["losetup", "-fP", "--show", "--read-only", raw_img], timeout=20, check=True)
             loop_dev = lo.stdout.strip()
-            mount_opts = "ro,noload" if target_part.filesystem.startswith("ext") else "ro"
+            fs_name = target_part.filesystem.lower()
+            mount_opts = "ro,noload" if fs_name.startswith("ext") else "ro,norecovery" if fs_name == "xfs" else "ro"
             res_mnt = self.executor.run(["mount", "-o", mount_opts, loop_dev, mp], timeout=20)
             if res_mnt.returncode != 0 and "ntfs" in target_part.filesystem.lower():
                 # Fallback for hibernated/dirty Windows NTFS volumes (read-only mount via ntfs-3g)
-                res_mnt = self.executor.run(["mount", "-t", "ntfs-3g", "-o", "ro,remove_hiberfile=0", loop_dev, mp], timeout=20)
+                res_mnt = self.executor.run(["mount", "-t", "ntfs-3g", "-o", "ro", loop_dev, mp], timeout=20)
             if res_mnt.returncode != 0:
                 raise RuntimeError(f"Mount für Image-Explorer fehlgeschlagen: {res_mnt.stderr.strip()}")
         except Exception:
@@ -987,10 +1050,16 @@ class ImageExplorer:
         return sess
 
     def unmount_partition(self, session_id: str) -> None:
-        sess = self._sessions.pop(session_id, None)
+        sess = self._sessions.get(session_id)
         if sess is None:
             return
-        self.executor.run(["umount", sess.mountpoint], timeout=20)
+        res = self.executor.run(["umount", sess.mountpoint], timeout=20)
+        if res.returncode != 0 and os.path.ismount(sess.mountpoint):
+            # Keep the session so the user can retry: deleting the raw file under a live mount leaks the space.
+            raise RuntimeError(
+                f"Aushängen von {sess.mountpoint} fehlgeschlagen (noch in Benutzung?): {res.stderr.strip()}"
+            )
+        del self._sessions[session_id]
         if sess.loop_device:
             self.executor.run(["losetup", "-d", sess.loop_device], timeout=20)
         if sess.temp_raw_file and os.path.isfile(sess.temp_raw_file):
@@ -1003,5 +1072,10 @@ class ImageExplorer:
         except OSError:
             pass
 
-    def list_sessions(self) -> list[MountedImageSession]:
-        return list(self._sessions.values())
+    def close_all(self) -> None:
+        """Unmount every open explorer session (called on application exit)."""
+        for session_id in list(self._sessions):
+            try:
+                self.unmount_partition(session_id)
+            except RuntimeError:
+                pass

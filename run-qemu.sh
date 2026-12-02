@@ -84,7 +84,7 @@ if [[ ! -f "${DST_DISK}" ]]; then
 fi
 
 QEMU_ARGS=(
-    -name "ResZii V1 Test VM (${BOOT_MODE^^}, ${RAM_SIZE})"
+    -name "ResZii V1 Test VM (${BOOT_MODE^^} ${RAM_SIZE})"
     -machine q35
     -m "${RAM_SIZE}"
     -smp "${CPU_CORES}"
@@ -158,7 +158,9 @@ echo "================================================================"
 echo "  Starte ResZii in QEMU (${BOOT_MODE^^} | RAM: ${RAM_SIZE})"
 echo "  ISO:         ${ISO_PATH}"
 echo "  Test-Disks:  /dev/vda (8 GB Quelle), /dev/vdb (12 GB Ziel)"
-echo "  SSH-Forward: ssh -p ${SSH_PORT} reszii@localhost  (Passwort: reszii)"
+echo "  SSH-Forward: ssh -p ${SSH_PORT} reszii@localhost"
+echo "               SSH ist standardmaessig aus: Rescue-Shell-Session waehlen oder im Gast"
+echo "               'sudo reszii-ssh-enable.sh' ausfuehren (zeigt das Zufallspasswort)."
 echo "================================================================"
 
 exec qemu-system-x86_64 "${QEMU_ARGS[@]}"

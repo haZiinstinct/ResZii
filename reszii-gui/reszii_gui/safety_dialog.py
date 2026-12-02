@@ -9,11 +9,13 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QLineEdit,
+    QMessageBox,
     QPlainTextEdit,
     QPushButton,
     QVBoxLayout,
 )
 from reszii_core import ActionPlan, SafetyGate, format_bytes
+from reszii_core.safety import SafetyGateError
 
 from .theme import COLORS
 from .widgets import BentoCard, PageHeader
@@ -22,11 +24,20 @@ from .widgets import BentoCard, PageHeader
 class SafetyGateDialog(QDialog):
     """Explicit confirmation dialog required before executing any write or destructive ActionPlan."""
 
-    def __init__(self, safety_gate: SafetyGate, plan: ActionPlan, parent=None) -> None:
+    def __init__(
+        self,
+        safety_gate: SafetyGate,
+        plan: ActionPlan,
+        parent=None,
+        *,
+        reject_on_close: bool = True,
+    ) -> None:
         super().__init__(parent)
         self.safety_gate = safety_gate
         self.plan = plan
         self.approval_token: str | None = None
+        # False for the AI cards: closing the detail view there only postpones the decision.
+        self._reject_on_close = reject_on_close
 
         self.setObjectName("HaziiDialog")
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
@@ -84,7 +95,9 @@ class SafetyGateDialog(QDialog):
 
         pf_view = QPlainTextEdit("\n".join(details) or "Keine Pre-Flight-Warnungen.")
         pf_view.setReadOnly(True)
-        pf_view.setMaximumHeight(150)
+        pf_view.setLineWrapMode(QPlainTextEdit.LineWrapMode.NoWrap)
+        # Source and target identity must be readable without scrolling - that is what the user confirms
+        pf_view.setFixedHeight(min(300, 34 + 19 * max(3, len(details))))
         pf_view.setStyleSheet(
             f"font-family: 'JetBrains Mono', monospace; font-size: 11.5px; color: {COLORS['text']};"
         )
@@ -125,11 +138,14 @@ class SafetyGateDialog(QDialog):
         btn_row.setSpacing(10)
         cancel_btn = QPushButton("Abbrechen")
         cancel_btn.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
-        cancel_btn.clicked.connect(self._on_reject)
+        cancel_btn.clicked.connect(self.reject)
+        # Enter must never trigger a destructive action by accident
+        cancel_btn.setDefault(True)
 
         self.approve_btn = QPushButton("Freigeben && Ausführen")
         self.approve_btn.setProperty("variant", "danger" if self.plan.destructive else "primary")
         self.approve_btn.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
+        self.approve_btn.setAutoDefault(False)
         self.approve_btn.clicked.connect(self._on_approve)
 
         btn_row.addStretch()
@@ -145,10 +161,17 @@ class SafetyGateDialog(QDialog):
             can_approve = can_approve and (self.confirm_input.text().strip() == "LOESCHEN")
         self.approve_btn.setEnabled(can_approve)
 
-    def _on_reject(self) -> None:
-        self.safety_gate.reject(self.plan.plan_id)
-        self.reject()
+    def reject(self) -> None:
+        # Also reached via Esc and the window close button: an unanswered plan must not stay approvable.
+        if self._reject_on_close and self.approval_token is None:
+            self.safety_gate.reject(self.plan.plan_id)
+        super().reject()
 
     def _on_approve(self) -> None:
-        self.approval_token = self.safety_gate.approve(self.plan.plan_id, approved_by="gui-user")
+        try:
+            self.approval_token = self.safety_gate.approve(self.plan.plan_id, approved_by="gui-user")
+        except SafetyGateError as exc:  # expired or already executed plan
+            QMessageBox.warning(self, "Freigabe nicht möglich", str(exc))
+            super().reject()
+            return
         self.accept()

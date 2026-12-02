@@ -18,6 +18,10 @@ on:
         default: true
         type: boolean
 
+# Least privilege: the workflow only reads the repository and uploads artifacts.
+permissions:
+  contents: read
+
 jobs:
   lint-and-test:
     name: Python Tests, Ruff & Bash Syntax
@@ -32,7 +36,7 @@ jobs:
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install pytest ruff pydantic cryptography httpx
+          pip install pytest ruff pydantic cryptography anthropic
           pip install --no-deps -e ./reszii-core -e ./reszii-auth -e ./reszii-llm -e ./reszii-agent
 
       - name: Check bash syntax on all Linux scripts and hooks
@@ -40,6 +44,7 @@ jobs:
           for f in \
             build.sh \
             run-qemu.sh \
+            iso-build/test-qemu-live.sh \
             iso-build/config/hooks/live/*.hook.chroot \
             iso-build/config/hooks/normal/*.hook.binary \
             iso-build/config/includes.chroot/lib/live/config/* \

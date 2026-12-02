@@ -1,22 +1,22 @@
-"""Encrypted credential & provider profile storage with LUKS persistence awareness (Claude-only)."""
+"""Protected credential & provider profile storage with LUKS persistence awareness (Claude-only)."""
 
 from __future__ import annotations
 
-import base64
-import hashlib
-import json
+import contextlib
 import os
-import secrets
 import shutil
 from pathlib import Path
 from typing import Literal
-from urllib.parse import urlencode
+from urllib.parse import urlsplit
 
-import httpx
 from cryptography.fernet import Fernet, InvalidToken
-from pydantic import BaseModel, Field
+from pydantic import BaseModel
 
 ProviderType = Literal["claude_cli", "anthropic", "offline"]
+
+# Default model for the optional Anthropic API-Key mode (the Claude-Account CLI mode uses aliases like "sonnet").
+DEFAULT_API_MODEL = "claude-opus-5-5"
+DEFAULT_API_BASE_URL = "https://api.anthropic.com"
 
 
 def is_claude_cli_available() -> bool:
@@ -24,15 +24,38 @@ def is_claude_cli_available() -> bool:
     return shutil.which("claude") is not None
 
 
+def normalize_base_url(base_url: str | None) -> str:
+    """Return a safe API base URL: the API key is only ever sent over HTTPS (or to localhost for testing)."""
+    url = (base_url or "").strip().rstrip("/")
+    if not url:
+        return DEFAULT_API_BASE_URL
+    try:
+        parts = urlsplit(url)
+        host = parts.hostname or ""
+        _ = parts.port  # raises ValueError for a malformed port
+    except ValueError:
+        host, parts = "", None
+    # Compare the parsed host exactly: a prefix check would accept "http://localhost.evil.example" or
+    # "http://127.0.0.1@evil.example" and send the API key there in clear text.
+    if parts is not None and host and parts.username is None and parts.password is None:
+        if parts.scheme == "https":
+            return url
+        if parts.scheme == "http" and host in {"localhost", "127.0.0.1", "::1"}:
+            return url
+    raise ValueError(f"Unsichere Base-URL abgelehnt (nur https:// erlaubt, keine Zugangsdaten in der URL): {url}")
+
+
 class AuthProfile(BaseModel):
     provider: ProviderType = "offline"
-    auth_mode: Literal["none", "claude_account", "api_key", "oauth"] = "none"
+    auth_mode: Literal["none", "claude_account", "api_key"] = "none"
     api_key: str | None = None
-    oauth_access_token: str | None = None
-    oauth_refresh_token: str | None = None
     base_url: str | None = None
     model: str = "sonnet"
-    custom_headers: dict[str, str] = Field(default_factory=dict)
+
+    def __repr__(self) -> str:  # never leak the key into logs/tracebacks
+        return f"AuthProfile(provider={self.provider!r}, auth_mode={self.auth_mode!r}, model={self.model!r})"
+
+    __str__ = __repr__
 
     @property
     def is_configured(self) -> bool:
@@ -40,12 +63,12 @@ class AuthProfile(BaseModel):
             return False
         if self.provider == "claude_cli":
             return True
-        return bool(self.api_key or self.oauth_access_token)
+        return bool(self.api_key)
 
     def masked_secret(self) -> str:
         if self.provider == "claude_cli":
             return "Claude-Account (Browser-Login via claude CLI)"
-        secret = self.api_key or self.oauth_access_token or ""
+        secret = self.api_key or ""
         if not secret:
             return "(nicht gesetzt)"
         if len(secret) <= 10:
@@ -80,20 +103,41 @@ def detect_persistence_dir() -> tuple[Path, bool]:
     return base, is_persistent
 
 
+def _write_private(path: Path, data: bytes) -> None:
+    """Atomically write `data` with mode 0600 from the first byte (no world-readable window)."""
+    tmp = path.with_name(path.name + ".tmp")
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    try:
+        with os.fdopen(fd, "wb") as fh:
+            fh.write(data)
+        # Studio runs as root while the config dir belongs to the desktop user: keep the file readable for them.
+        if hasattr(os, "chown"):
+            with contextlib.suppress(OSError):
+                st = path.parent.stat()
+                os.chown(tmp, st.st_uid, st.st_gid)
+        os.replace(tmp, path)
+    except BaseException:
+        with contextlib.suppress(OSError):
+            tmp.unlink()
+        raise
+
+
 class AuthStore:
-    """Stores provider credentials encrypted at rest (Fernet AES-128-CBC + HMAC-SHA256)."""
+    """Stores the provider profile Fernet-obfuscated with 0600 permissions.
+
+    The Fernet key lives next to the data file, so this only protects against casual disclosure
+    (`cat`, backups, screen sharing) — real at-rest protection comes from the LUKS persistence volume.
+    """
 
     KEY_FILENAME = ".store.key"
     DATA_FILENAME = "credentials.enc"
 
     def __init__(self, config_dir: Path | str | None = None) -> None:
-        if config_dir is not None:
-            self.config_dir = Path(config_dir)
-            self.is_persistent = True
-        else:
-            self.config_dir, self.is_persistent = detect_persistence_dir()
+        detected_dir, self.is_persistent = detect_persistence_dir()
+        self.config_dir = Path(config_dir) if config_dir is not None else detected_dir
         self.key_path = self.config_dir / self.KEY_FILENAME
         self.data_path = self.config_dir / self.DATA_FILENAME
+        self.last_load_error: str | None = None
 
     def _ensure_dir(self) -> None:
         self.config_dir.mkdir(parents=True, exist_ok=True)
@@ -108,32 +152,26 @@ class AuthStore:
             raw_key = self.key_path.read_bytes().strip()
         else:
             raw_key = Fernet.generate_key()
-            self.key_path.write_bytes(raw_key)
-            try:
-                os.chmod(self.key_path, 0o600)
-            except OSError:
-                pass
+            _write_private(self.key_path, raw_key)
         return Fernet(raw_key)
 
     def save(self, profile: AuthProfile) -> None:
         fernet = self._load_or_create_fernet()
         payload = profile.model_dump_json().encode("utf-8")
-        encrypted = fernet.encrypt(payload)
-        self.data_path.write_bytes(encrypted)
-        try:
-            os.chmod(self.data_path, 0o600)
-        except OSError:
-            pass
+        _write_private(self.data_path, fernet.encrypt(payload))
 
     def load(self, *, include_env: bool = True) -> AuthProfile:
         profile = AuthProfile(provider="offline", auth_mode="none")
+        self.last_load_error = None
 
         if self.data_path.is_file() and self.key_path.is_file():
             try:
-                fernet = self._load_or_create_fernet()
+                fernet = Fernet(self.key_path.read_bytes().strip())
                 decrypted = fernet.decrypt(self.data_path.read_bytes())
                 profile = AuthProfile.model_validate_json(decrypted.decode("utf-8"))
-            except (InvalidToken, ValueError, OSError):
+            except (InvalidToken, ValueError, OSError) as exc:
+                # Fall back to offline, but keep the reason so CLI/GUI can show it instead of failing silently.
+                self.last_load_error = f"Gespeichertes Profil nicht lesbar ({type(exc).__name__}): {self.data_path}"
                 profile = AuthProfile(provider="offline", auth_mode="none")
 
         if include_env:
@@ -163,8 +201,8 @@ class AuthStore:
                 provider="anthropic",
                 auth_mode="api_key",
                 api_key=anthropic_key,
-                base_url=custom_base or "https://api.anthropic.com",
-                model=custom_model or "claude-sonnet-4-5",
+                base_url=normalize_base_url(custom_base),
+                model=custom_model or DEFAULT_API_MODEL,
             )
 
         return profile
@@ -172,79 +210,3 @@ class AuthStore:
     def clear(self) -> None:
         if self.data_path.is_file():
             self.data_path.unlink(missing_ok=True)
-
-
-def generate_pkce_pair() -> tuple[str, str]:
-    """Generate RFC 7636 PKCE (code_verifier, S256 code_challenge) for Claude OAuth."""
-    verifier = secrets.token_urlsafe(64)
-    digest = hashlib.sha256(verifier.encode("ascii")).digest()
-    challenge = base64.urlsafe_b64encode(digest).rstrip(b"=").decode("ascii")
-    return verifier, challenge
-
-
-class ClaudeOAuthFlow:
-    """PKCE OAuth 2.0 flow helper for Anthropic / Claude login."""
-
-    DEFAULT_AUTH_URL = "https://claude.ai/oauth/authorize"
-    DEFAULT_TOKEN_URL = "https://console.anthropic.com/v1/oauth/token"
-    DEFAULT_CLIENT_ID = "9d1c250a-e61b-44d9-88ed-5944d1962f5e"
-    DEFAULT_REDIRECT_URI = "https://console.anthropic.com/oauth/code/callback"
-
-    def __init__(
-        self,
-        *,
-        client_id: str | None = None,
-        auth_url: str | None = None,
-        token_url: str | None = None,
-        redirect_uri: str | None = None,
-    ) -> None:
-        self.client_id = client_id or os.environ.get("RESZII_CLAUDE_CLIENT_ID", self.DEFAULT_CLIENT_ID)
-        self.auth_url = auth_url or self.DEFAULT_AUTH_URL
-        self.token_url = token_url or self.DEFAULT_TOKEN_URL
-        self.redirect_uri = redirect_uri or self.DEFAULT_REDIRECT_URI
-        self.verifier, self.challenge = generate_pkce_pair()
-        self.state = secrets.token_urlsafe(24)
-
-    def build_authorize_url(self, scope: str = "org:create_api_key user:profile user:inference") -> str:
-        params = {
-            "response_type": "code",
-            "client_id": self.client_id,
-            "redirect_uri": self.redirect_uri,
-            "scope": scope,
-            "code_challenge": self.challenge,
-            "code_challenge_method": "S256",
-            "state": self.state,
-        }
-        return f"{self.auth_url}?{urlencode(params)}"
-
-    def exchange_code(self, raw_code: str, *, timeout: float = 20.0) -> AuthProfile:
-        """Exchange authorization code (supports `code#state` paste format) for OAuth tokens."""
-        code = raw_code.strip()
-        returned_state = self.state
-        if "#" in code:
-            code, returned_state = code.split("#", 1)
-
-        payload = {
-            "grant_type": "authorization_code",
-            "code": code,
-            "state": returned_state,
-            "client_id": self.client_id,
-            "redirect_uri": self.redirect_uri,
-            "code_verifier": self.verifier,
-        }
-        resp = httpx.post(self.token_url, json=payload, timeout=timeout)
-        resp.raise_for_status()
-        data = resp.json()
-
-        access_token = data.get("access_token")
-        if not access_token:
-            raise ValueError(f"OAuth-Antwort enthält kein access_token: {json.dumps(data)[:200]}")
-
-        return AuthProfile(
-            provider="anthropic",
-            auth_mode="oauth",
-            oauth_access_token=access_token,
-            oauth_refresh_token=data.get("refresh_token"),
-            base_url="https://api.anthropic.com",
-            model="claude-sonnet-4-5",
-        )

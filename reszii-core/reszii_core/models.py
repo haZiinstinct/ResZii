@@ -80,6 +80,8 @@ class PartitionInfo(BaseModel):
     device: str
     kname: str = ""
     parent_device: str = ""
+    # Direct parent node (differs from parent_device for LUKS/LVM/RAID volumes stacked on a partition)
+    container_device: str = ""
     size_bytes: int = 0
     fstype: str = ""
     uuid: str = ""

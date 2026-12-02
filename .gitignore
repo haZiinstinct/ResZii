@@ -17,5 +17,6 @@ venv/
 iso-build/work/
 iso-build/out/
 iso-build/cache/
+iso-build/qemu-test/
 reference/
 .env

@@ -11,7 +11,7 @@ apt-get update -qq
 apt-get install -y -qq --no-install-recommends \
     qemu-system-x86 qemu-utils ovmf xorriso sshpass openssh-client >/dev/null
 
-ISO="/workspace/iso-build/out/reszii-1.0.0-amd64.iso"
+ISO="${RESZII_ISO:-/workspace/iso-build/out/reszii-1.0.0-amd64.iso}"
 mkdir -p /tmp/boot
 xorriso -osirrox on -indev "$ISO" \
     -extract /live/vmlinuz /tmp/boot/vmlinuz \
@@ -41,6 +41,8 @@ else
 fi
 
 echo "=== TEST 2: Full Live Boot (toram, 4G RAM, SSH port 2222) ==="
+# SSH is off by default in the ISO; the test opts in with a one-time password via the kernel command line.
+SSH_TEST_PW="$(LC_ALL=C tr -dc 'A-Za-z0-9' < /dev/urandom | head -c 16 || true)"
 qemu-system-x86_64 \
     -machine q35 \
     -cpu max \
@@ -52,7 +54,7 @@ qemu-system-x86_64 \
     -drive file=/tmp/test-disk.qcow2,if=virtio,format=qcow2 \
     -kernel /tmp/boot/vmlinuz \
     -initrd /tmp/boot/initrd.img \
-    -append "boot=live components noswap toram locales=de_DE.UTF-8 keyboard-layouts=de username=reszii hostname=reszii console=ttyS0,115200n8" \
+    -append "boot=live components noswap toram locales=de_DE.UTF-8 keyboard-layouts=de username=reszii hostname=reszii reszii.ssh=${SSH_TEST_PW} console=ttyS0,115200n8" \
     -netdev user,id=net0,hostfwd=tcp::2222-:22 \
     -device virtio-net-pci,netdev=net0 \
     </dev/null > /tmp/qemu-serial.log 2>&1 &
@@ -66,7 +68,7 @@ for i in $(seq 1 84); do
         tail -n 60 /tmp/qemu-serial.log
         exit 1
     fi
-    if sshpass -p reszii ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=3 -p 2222 reszii@127.0.0.1 "echo SSH_READY" 2>/dev/null | grep -q SSH_READY; then
+    if sshpass -p "${SSH_TEST_PW}" ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=3 -p 2222 reszii@127.0.0.1 "echo SSH_READY" 2>/dev/null | grep -q SSH_READY; then
         SSH_OK=1
         echo "LIVE OS BOOTED & SSH LOGIN AS 'reszii' SUCCEEDED after $((i*5))s!"
         break
@@ -82,7 +84,7 @@ if [ "$SSH_OK" != "1" ]; then
 fi
 
 echo "=== TEST 3: Live In-Guest Verification (12 Checks) ==="
-sshpass -p reszii ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -p 2222 reszii@127.0.0.1 'bash -s' << 'GUEST_EOF'
+sshpass -p "${SSH_TEST_PW}" ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -p 2222 reszii@127.0.0.1 'bash -s' << 'GUEST_EOF'
 set -euo pipefail
 echo "--- [1/12] USER, HOSTNAME, SUDO & CMDLINE ---"
 id
@@ -214,7 +216,75 @@ eng.image_explorer.unmount_partition(sess.session_id)
 echo "--- [12/12] LIVE RESZII-MCP JSON-RPC HANDSHAKE ---"
 printf '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}\n' | reszii-mcp | head -n 1
 
-echo "=== ALL 12 IN-GUEST LIVE TESTS PASSED 100%! ==="
+echo "--- [13] HARDENING: SSH OPT-IN, BLUETOOTH, NO AUTOMOUNT ---"
+test "$(systemctl is-enabled ssh 2>/dev/null || true)" = "disabled"
+sudo test -s /run/reszii/ssh-password
+test "$(systemctl is-enabled bluetooth 2>/dev/null || true)" = "enabled"
+command -v bluetoothctl blueman-applet blueman-manager >/dev/null
+dpkg -s bluez-firmware >/dev/null 2>&1
+grep -q "mount_removable=0" /home/reszii/.config/pcmanfm/reszii/pcmanfm.conf
+id -nG reszii | tr ' ' '\n' | grep -qx nopasswdlogin
+echo "HARDENING_DEFAULTS_OK"
+
+echo "--- [14] LIVE OCS-SR SAVE + RESTOREPARTS ROUND TRIP (text mode, keeps partition table) ---"
+sudo /opt/reszii-venv/bin/python -c "
+import subprocess
+from reszii_core import ResZiiEngine, ClonezillaJobConfig
+eng = ResZiiEngine()
+lines = []
+
+cfg = ClonezillaJobConfig(mode='savedisk', source='/dev/vda', target='vda-ocs', image_repo_dir='/tmp/img_repo', compression='zstd', use_ocs_sr=True)
+plan = eng.clonezilla.plan_job(cfg)
+assert plan.preflight.passed, plan.preflight.issues
+res = eng.clonezilla.execute_plan(plan.plan_id, eng.safety_gate.approve(plan.plan_id), on_log=lines.append)
+assert res.success, (res.error_message, lines[-15:])
+print('LIVE_OCS_SAVEDISK_OK:', res.output_path)
+
+# an existing image must never be overwritten
+again = eng.clonezilla.plan_job(cfg)
+assert any(i.code == 'IMAGE_ALREADY_EXISTS' for i in again.preflight.errors)
+
+subprocess.run(['wipefs', '-a', '/dev/vda1'], check=True, capture_output=True)
+table_before = subprocess.run(['sfdisk', '--dump', '/dev/vda'], check=True, capture_output=True, text=True).stdout
+rcfg = ClonezillaJobConfig(mode='restoreparts', source='vda-ocs', target='/dev/vda', image_repo_dir='/tmp/img_repo', partitions=['vda1'])
+rplan = eng.clonezilla.plan_job(rcfg)
+assert rplan.preflight.passed, rplan.preflight.issues
+rres = eng.clonezilla.execute_plan(rplan.plan_id, eng.safety_gate.approve(rplan.plan_id), on_log=lines.append)
+assert rres.success, (rres.error_message, lines[-15:])
+table_after = subprocess.run(['sfdisk', '--dump', '/dev/vda'], check=True, capture_output=True, text=True).stdout
+assert table_before == table_after, 'restoreparts changed the partition table'
+print('LIVE_OCS_RESTOREPARTS_OK')
+"
+sudo mount -o ro /dev/vda1 /tmp/vda1_mnt
+test "$(sudo cat /tmp/vda1_mnt/important.txt)" = "secret-rescue-file-42"
+echo "LIVE_RESTORED_FILE_OK"
+
+echo "--- [15] LIVE SAFETY: MOUNTED TARGET REFUSED, CANCEL KILLS THE PROCESS TREE ---"
+sudo /opt/reszii-venv/bin/python -c "
+import subprocess, threading, time
+from reszii_core import ResZiiEngine
+from reszii_core.safety import SafetyGateError
+eng = ResZiiEngine()
+plan = eng.rescue.plan_manage_partitions(device='/dev/vda1', operation='mkfs', args=['ext4'])
+assert any(i.code == 'TARGET_MOUNTED' for i in plan.preflight.errors), plan.preflight.issues
+try:
+    eng.safety_gate.approve(plan.plan_id)
+    raise SystemExit('mounted target was approvable')
+except SafetyGateError:
+    print('LIVE_MOUNTED_TARGET_REFUSED_OK')
+
+cancel = threading.Event()
+threading.Timer(1.0, cancel.set).start()
+res = eng.executor.run_streaming(['sh', '-c', 'sleep 4242 & sleep 4242 & wait'], cancel_event=cancel)
+assert res.cancelled
+time.sleep(0.5)
+left = subprocess.run(['pgrep', '-f', '^(sh -c )?sleep 4242'], capture_output=True, text=True).stdout.strip()
+assert not left, 'children survived the cancel: ' + left
+print('LIVE_CANCEL_KILLS_TREE_OK')
+"
+sudo umount /tmp/vda1_mnt
+
+echo "=== ALL IN-GUEST LIVE TESTS PASSED 100%! ==="
 GUEST_EOF
 
 kill -9 "$QEMU_PID" 2>/dev/null || true

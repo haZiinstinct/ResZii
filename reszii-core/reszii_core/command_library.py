@@ -188,7 +188,7 @@ COMMAND_LIBRARY: tuple[CommandEntry, ...] = (
         id="sfdisk-pt-backup",
         category="Images & Klonen (Clonezilla)",
         title="Partitionstabelle (GPT/MBR) separat als kleine Datei sichern",
-        command="sudo sfdisk --dump /dev/sdX > ~/partitionstabelle-sdX.sf && sudo sgdisk --backup=~/gpt-sdX.bin /dev/sdX",
+        command="sudo sfdisk --dump /dev/sdX > ~/partitionstabelle-sdX.sf && sudo sgdisk --backup=$HOME/gpt-sdX.bin /dev/sdX",
         summary="Sichert die komplette Partitionsstruktur in Sekunden vor riskanten Partitionsänderungen.",
         flags_explained="sfdisk --dump erstellt eine lesbare Textdatei · sgdisk --backup speichert den exakten binären GPT-Header.",
         risk="readonly",
@@ -295,6 +295,33 @@ COMMAND_LIBRARY: tuple[CommandEntry, ...] = (
         flags_explained="WICHTIG: Immer ausführen, bevor du eine externe Backup-Festplatte oder einen USB-Stick abziehst!",
         risk="readonly",
         tags=("sync", "umount", "aushaengen", "usb", "abziehen", "sicher"),
+    ),
+    CommandEntry(
+        id="bluetooth-pair",
+        category="Mounten, LUKS & Netzwerk",
+        title="Bluetooth-Maus oder -Tastatur koppeln (Terminal)",
+        command="bluetoothctl",
+        summary=(
+            "Öffnet die Bluetooth-Konsole. Gerät in den Kopplungsmodus versetzen, dann nacheinander: "
+            "'power on', 'scan on', 'pair <MAC>', 'trust <MAC>', 'connect <MAC>'. "
+            "Im Desktop geht dasselbe per Klick über das Bluetooth-Symbol in der Taskleiste."
+        ),
+        flags_explained="trust <MAC> sorgt dafür, dass sich die Maus nach dem Aufwachen von selbst wieder verbindet.",
+        risk="readonly",
+        tags=("bluetooth", "maus", "tastatur", "koppeln", "pairing", "bluetoothctl", "funk"),
+    ),
+    CommandEntry(
+        id="bluetooth-status",
+        category="Mounten, LUKS & Netzwerk",
+        title="Bluetooth-Adapter prüfen und entsperren",
+        command="rfkill list bluetooth && sudo rfkill unblock bluetooth && bluetoothctl show",
+        summary=(
+            "Zeigt, ob ein Bluetooth-Adapter erkannt wurde und ob er per Schalter/Software gesperrt ist. "
+            "Meldet 'bluetoothctl show' keinen Controller, fehlt meist die Firmware: 'sudo dmesg | grep -i -E \"bluetooth|firmware\"'."
+        ),
+        flags_explained="rfkill unblock hebt eine Software-Sperre (Flugmodus) auf; ein Hardware-Schalter muss am Gerät umgelegt werden.",
+        risk="readonly",
+        tags=("bluetooth", "rfkill", "adapter", "firmware", "flugmodus", "controller"),
     ),
     # --- 6. Boot-Reparatur & Passwort ---
     CommandEntry(
@@ -409,7 +436,8 @@ def search_commands(query: str = "", category: str | None = None) -> list[Comman
                     *entry.tags,
                 ]
             ).lower()
-            if q not in haystack:
+            # every word must match somewhere ("grub uefi" finds entries mentioning both)
+            if not all(token in haystack for token in q.split()):
                 continue
         results.append(entry)
     return results

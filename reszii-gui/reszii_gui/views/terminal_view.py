@@ -50,8 +50,8 @@ class TerminalView(QWidget):
 
         header = PageHeader(
             "// WERKZEUG",
-            "Integriertes Rescue-Terminal",
-            "Direkter PTY-Shell-Zugriff für Claude Code CLI, Antigravity CLI (agy), Clonezilla, rsync und reszii-cli.",
+            "Rescue-Terminal",
+            "Shell für claude, agy, Clonezilla, rsync und reszii-cli.",
         )
 
         quick_cmds = [
@@ -87,8 +87,11 @@ class TerminalView(QWidget):
         mono.setStyleHint(QFont.StyleHint.Monospace)
         self.output.setFont(mono)
         self.output.setStyleSheet(
+            # font-family here: the application stylesheet would otherwise win over setFont() and
+            # render shell output (tables, progress bars) in the proportional UI font
             f"QPlainTextEdit {{ background-color: {COLORS['bg_darker']}; color: {COLORS['text']}; "
-            f"border: 1px solid {COLORS['border']}; border-radius: 10px; padding: 10px; }}"
+            f"border: 1px solid {COLORS['border']}; border-radius: 10px; padding: 10px; "
+            f"font-family: 'JetBrains Mono', 'JetBrainsMono Nerd Font', 'DejaVu Sans Mono', monospace; font-size: 12px; }}"
         )
         term_card.body_layout.addWidget(self.output, 1)
 

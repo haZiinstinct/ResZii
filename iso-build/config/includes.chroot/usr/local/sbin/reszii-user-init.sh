@@ -1,16 +1,19 @@
 #!/bin/bash
 # Runs right after live-config.service and before lightdm.service/ssh.service:
-# Guarantees live user `reszii` exists, has password `reszii` (for SSH), gets all
-# haZii desktop/terminal/Claude configs from /etc/skel, and belongs to `nopasswdlogin`.
+# Guarantees live user `reszii` exists, gets all haZii desktop/terminal/Claude configs from /etc/skel,
+# and belongs to `nopasswdlogin`. The account password is locked: the desktop login is
+# passwordless via LightDM/PAM, and SSH stays off until `reszii-ssh-enable.sh` sets a per-boot password.
 set -euo pipefail
 
 if ! id reszii >/dev/null 2>&1; then
     useradd -m -s /bin/bash -c "ResZii Rescue User" reszii
 fi
 
-echo "reszii:reszii" | chpasswd
+# Lock the password instead of keeping live-config's well-known default ("live"): the desktop login
+# is passwordless via PAM, sudo is NOPASSWD, and reszii-ssh-enable.sh sets a password only on request.
+passwd -l reszii >/dev/null
 
-for grp in sudo cdrom floppy audio dip video plugdev netdev disk nopasswdlogin; do
+for grp in sudo cdrom floppy audio dip video plugdev netdev disk bluetooth nopasswdlogin; do
     if getent group "$grp" >/dev/null 2>&1; then
         usermod -aG "$grp" reszii
     fi
@@ -29,9 +32,19 @@ if [ -d /etc/skel ]; then
     fi
 fi
 
-# Unblock soft-blocked laptop Wi-Fi switches automatically at boot
+# Unblock soft-blocked laptop Wi-Fi and Bluetooth (mice/keyboards) switches automatically at boot
 rfkill unblock wifi 2>/dev/null || true
+rfkill unblock bluetooth 2>/dev/null || true
 
 mkdir -p /etc/reszii/config
 chown -R reszii:reszii /etc/reszii/config /home/reszii 2>/dev/null || true
 chmod 0700 /etc/reszii/config
+
+# Opt-in remote access from the boot menu: `reszii.ssh` (random password, shown by
+# `sudo cat /run/reszii/ssh-password`) or `reszii.ssh=<password>` for automated VM tests.
+for arg in $(cat /proc/cmdline); do
+    case "$arg" in
+        reszii.ssh) /usr/local/sbin/reszii-ssh-enable.sh || true ;;
+        reszii.ssh=*) /usr/local/sbin/reszii-ssh-enable.sh "${arg#reszii.ssh=}" || true ;;
+    esac
+done

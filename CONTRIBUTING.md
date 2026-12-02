@@ -9,7 +9,7 @@ python -m venv .venv
 # Linux/macOS: source .venv/bin/activate
 # Windows:     .venv\Scripts\activate
 
-pip install pytest ruff pydantic cryptography httpx
+pip install pytest ruff pydantic cryptography anthropic
 pip install --no-deps -e ./reszii-core -e ./reszii-auth -e ./reszii-llm -e ./reszii-agent
 # Optional für Qt6 Studio lokal:
 pip install -e ./reszii-gui

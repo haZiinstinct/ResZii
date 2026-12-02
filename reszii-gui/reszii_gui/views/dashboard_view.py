@@ -55,6 +55,23 @@ def _read_uptime_text() -> str:
     return "Live-Sitzung aktiv"
 
 
+def _ssh_listening() -> bool | None:
+    """True if something listens on TCP port 22, None if the kernel tables cannot be read."""
+    readable = False
+    for table in ("/proc/net/tcp", "/proc/net/tcp6"):
+        try:
+            rows = Path(table).read_text(encoding="ascii", errors="replace").splitlines()[1:]
+        except OSError:
+            continue
+        readable = True
+        for row in rows:
+            cols = row.split()
+            # cols[1] = local address:port (hex), cols[3] = socket state (0A = LISTEN)
+            if len(cols) > 3 and cols[3] == "0A" and cols[1].rsplit(":", 1)[-1].upper() == "0016":
+                return True
+    return False if readable else None
+
+
 def _read_local_ips() -> str:
     ips: list[str] = []
     try:
@@ -297,12 +314,15 @@ class DashboardView(QWidget):
         ip_str = _read_local_ips()
         online = not ip_str.startswith("Offline")
         self.card_network.add_kv_row("IP-Adresse", ip_str, COLORS["green"] if online else COLORS["text_dim"])
-        ssh_bin = shutil.which("sshd") or shutil.which("ssh")
-        self.card_network.add_kv_row(
-            "SSH-Server",
-            "installiert (Port 22)" if ssh_bin else "nicht aktiv",
-            COLORS["green"] if ssh_bin else COLORS["text_dim"],
-        )
+        # The live system only starts sshd on request (reszii-ssh-enable.sh): show the real state
+        ssh_on = _ssh_listening()
+        if ssh_on is None:
+            ssh_text, ssh_color = "unbekannt", COLORS["amber"]
+        elif ssh_on:
+            ssh_text, ssh_color = "aktiv (Port 22)", COLORS["amber"]
+        else:
+            ssh_text, ssh_color = "aus · sudo reszii-ssh-enable.sh", COLORS["text_dim"]
+        self.card_network.add_kv_row("SSH-Server", ssh_text, ssh_color)
         nm_bin = shutil.which("nmcli")
         self.card_network.add_kv_row(
             "Netzwerk",

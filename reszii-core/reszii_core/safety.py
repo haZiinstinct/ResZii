@@ -9,6 +9,7 @@ import secrets
 import threading
 import uuid
 from collections.abc import Callable
+from datetime import timedelta
 from typing import Any
 
 from .models import (
@@ -27,11 +28,19 @@ class SafetyGateError(PermissionError):
 class SafetyGate:
     """Registry and cryptographic verifier for human-approved ActionPlans."""
 
-    def __init__(self) -> None:
+    # A plan describes the system at planning time; after this long the user must re-plan (fresh Pre-Flight).
+    PLAN_TTL = timedelta(minutes=15)
+
+    def __init__(self, device_verifier: Callable[[ActionPlan], str | None] | None = None) -> None:
         self._lock = threading.Lock()
         self._secret = secrets.token_bytes(32)
         self._plans: dict[str, ActionPlan] = {}
         self._used_plan_ids: set[str] = set()
+        # Called right before execution; returns a German error text when the devices no longer match the plan.
+        self.device_verifier = device_verifier
+
+    def _is_expired(self, plan: ActionPlan) -> bool:
+        return utc_now() - plan.created_at > self.PLAN_TTL
 
     @staticmethod
     def compute_digest(action_type: str, parameters: dict[str, Any]) -> str:
@@ -102,14 +111,21 @@ class SafetyGate:
         plan_id: str,
         *,
         approved_by: str = "user",
-        allow_preflight_override: bool = False,
     ) -> str:
         """Approve a registered ActionPlan and return a single-use approval token."""
         with self._lock:
             plan = self._plans.get(plan_id)
             if plan is None:
                 raise SafetyGateError(f"Unbekannte Plan-ID: {plan_id}")
-            if not plan.preflight.passed and not allow_preflight_override:
+            if plan_id in self._used_plan_ids:
+                raise SafetyGateError(f"Aktionsplan {plan_id} wurde bereits ausgeführt.")
+            if self._is_expired(plan):
+                self._plans.pop(plan_id, None)
+                raise SafetyGateError(
+                    f"Aktionsplan {plan_id} ist abgelaufen (älter als {int(self.PLAN_TTL.total_seconds() // 60)} min). "
+                    "Bitte neu planen, damit der Pre-Flight-Check den aktuellen Zustand prüft."
+                )
+            if not plan.preflight.passed:
                 errs = "; ".join(i.message for i in plan.preflight.errors)
                 raise SafetyGateError(
                     f"Pre-Flight-Prüfung fehlgeschlagen – Freigabe blockiert: {errs}"
@@ -129,10 +145,8 @@ class SafetyGate:
         self,
         plan_id: str,
         approval_token: str | None,
-        *,
-        consume: bool = True,
     ) -> ActionPlan:
-        """Verify approval token and optionally consume it (single-use) before execution."""
+        """Verify the approval token and consume it (single-use) right before execution."""
         if not approval_token:
             raise SafetyGateError(
                 "Sicherheitsfreigabe erforderlich: Keine gültige Bestätigung (Safety Gate Token) übergeben."
@@ -143,12 +157,21 @@ class SafetyGate:
             plan = self._plans.get(plan_id)
             if plan is None or not plan.approved:
                 raise SafetyGateError(f"Aktionsplan {plan_id} existiert nicht oder wurde nicht freigegeben.")
-            expected = self._mint_token(plan.plan_id, plan.parameter_digest)
-            if not hmac.compare_digest(expected, approval_token):
+            # Recompute from the live parameters: a plan mutated after approval no longer matches its token.
+            digest = self.compute_digest(plan.action_type, plan.parameters)
+            expected = self._mint_token(plan.plan_id, digest)
+            if digest != plan.parameter_digest or not hmac.compare_digest(expected, approval_token):
                 raise SafetyGateError("Ungültiges Safety-Gate-Freigabe-Token.")
-            if consume:
-                self._used_plan_ids.add(plan_id)
-            return plan
+            if self._is_expired(plan):
+                self._plans.pop(plan_id, None)
+                raise SafetyGateError(f"Aktionsplan {plan_id} ist abgelaufen - bitte neu planen.")
+            # Single-use even if the device check below fails: a stale plan must be re-planned, not retried.
+            self._used_plan_ids.add(plan_id)
+        if self.device_verifier is not None:
+            problem = self.device_verifier(plan)
+            if problem:
+                raise SafetyGateError(f"Ausführung gestoppt - Geräte haben sich seit der Planung geändert: {problem}")
+        return plan
 
     @staticmethod
     def format_plan_for_human(plan: ActionPlan) -> str:

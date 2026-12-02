@@ -2,14 +2,21 @@
 
 from __future__ import annotations
 
+import contextlib
 import os
 import shlex
 import shutil
+import signal
 import subprocess
 import threading
 import time
+from collections import deque
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
+
+# Progress tools emit one line per second for hours: keep only the tail in memory.
+MAX_BUFFERED_LINES = 4000
+_TERMINATE_GRACE_SECONDS = 5.0
 
 
 @dataclass(slots=True)
@@ -41,6 +48,63 @@ def c_locale_env(extra_env: dict[str, str] | None = None) -> dict[str, str]:
     return env
 
 
+def _signal_tree(proc: subprocess.Popen, sig: int) -> None:
+    """Signal the whole process group (ocs-sr, sh -c, ... spawn children that must not survive a cancel)."""
+    if proc.poll() is not None:
+        return
+    with contextlib.suppress(OSError):
+        if hasattr(os, "killpg"):
+            os.killpg(proc.pid, sig)  # the child is its own group leader (start_new_session=True)
+        elif sig == signal.SIGTERM:
+            proc.terminate()
+        else:
+            proc.kill()
+
+
+def terminate_processes(procs: Sequence[subprocess.Popen]) -> None:
+    """SIGTERM every process tree, give them a moment to flush/unmount, then SIGKILL the rest."""
+    for proc in procs:
+        _signal_tree(proc, signal.SIGTERM)
+    deadline = time.monotonic() + _TERMINATE_GRACE_SECONDS
+    while time.monotonic() < deadline and any(p.poll() is None for p in procs):
+        time.sleep(0.05)
+    kill_sig = getattr(signal, "SIGKILL", signal.SIGTERM)
+    for proc in procs:
+        _signal_tree(proc, kill_sig)
+
+
+def _pump_lines(stream, sink: deque[str], callback: Callable[[str], None] | None) -> None:
+    """Read a byte stream and emit lines split on both \\n and \\r (progress bars redraw with \\r)."""
+    if stream is None:
+        return
+
+    def _emit(raw: bytes) -> None:
+        text = raw.decode("utf-8", errors="replace")
+        if text:
+            sink.append(text)
+            if callback:
+                callback(text)
+
+    buf = bytearray()
+    try:
+        while True:
+            chunk = stream.read(4096)
+            if not chunk:
+                break
+            buf.extend(chunk)
+            while True:
+                cands = [i for i in (buf.find(b"\n"), buf.find(b"\r")) if i != -1]
+                if not cands:
+                    break
+                cut = min(cands)
+                line = bytes(buf[:cut])
+                del buf[: cut + 1]
+                _emit(line)
+        _emit(bytes(buf))
+    finally:
+        stream.close()
+
+
 class CommandExecutor:
     """Thin abstraction over subprocess for testability, cancellation, and live output streaming."""
 
@@ -60,24 +124,18 @@ class CommandExecutor:
         start = time.monotonic()
         cmd_list = [str(c) for c in cmd]
         try:
-            proc = subprocess.run(
+            proc = subprocess.Popen(
                 cmd_list,
-                input=stdin_text,
-                capture_output=True,
+                # Never inherit the terminal: a tool asking a question would block the GUI/agent forever.
+                stdin=subprocess.PIPE if stdin_text is not None else subprocess.DEVNULL,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
                 text=True,
                 encoding="utf-8",
                 errors="replace",
                 env=c_locale_env(extra_env),
                 cwd=cwd,
-                timeout=timeout,
-                check=False,
-            )
-            res = CommandResult(
-                command=cmd_list,
-                returncode=proc.returncode,
-                stdout=proc.stdout or "",
-                stderr=proc.stderr or "",
-                duration_seconds=time.monotonic() - start,
+                start_new_session=True,
             )
         except FileNotFoundError as exc:
             res = CommandResult(
@@ -87,14 +145,21 @@ class CommandExecutor:
                 stderr=f"Befehl nicht gefunden: {cmd_list[0]} ({exc})",
                 duration_seconds=time.monotonic() - start,
             )
-        except subprocess.TimeoutExpired as exc:
-            stdout = exc.stdout.decode("utf-8", errors="replace") if isinstance(exc.stdout, bytes) else (exc.stdout or "")
-            stderr = exc.stderr.decode("utf-8", errors="replace") if isinstance(exc.stderr, bytes) else (exc.stderr or "")
+        else:
+            try:
+                stdout, stderr = proc.communicate(stdin_text, timeout=timeout)
+                returncode = proc.returncode
+            except subprocess.TimeoutExpired:
+                # Kill the whole tree, not just the direct child (e.g. the partclone behind a wrapper script).
+                terminate_processes([proc])
+                stdout, stderr = proc.communicate()
+                returncode = 124
+                stderr = ((stderr or "") + f"\nTimeout nach {timeout}s überschritten.").strip()
             res = CommandResult(
                 command=cmd_list,
-                returncode=124,
-                stdout=stdout,
-                stderr=(stderr + f"\nTimeout nach {timeout}s überschritten.").strip(),
+                returncode=returncode,
+                stdout=stdout or "",
+                stderr=stderr or "",
                 duration_seconds=time.monotonic() - start,
             )
 
@@ -117,18 +182,20 @@ class CommandExecutor:
         """Run a command and stream lines (splitting on both \\n and \\r for progress bars)."""
         start = time.monotonic()
         cmd_list = [str(c) for c in cmd]
-        stdout_chunks: list[str] = []
-        stderr_chunks: list[str] = []
+        stdout_lines: deque[str] = deque(maxlen=MAX_BUFFERED_LINES)
+        stderr_lines: deque[str] = deque(maxlen=MAX_BUFFERED_LINES)
         cancelled = False
 
         try:
             proc = subprocess.Popen(
                 cmd_list,
+                stdin=subprocess.DEVNULL,
                 stdout=subprocess.PIPE,
                 stderr=subprocess.PIPE,
                 env=c_locale_env(extra_env),
                 cwd=cwd,
                 bufsize=0,
+                start_new_session=True,
             )
         except FileNotFoundError as exc:
             return CommandResult(
@@ -139,65 +206,29 @@ class CommandExecutor:
                 duration_seconds=time.monotonic() - start,
             )
 
-        def _pump(stream, sink: list[str], callback: Callable[[str], None] | None) -> None:
-            if stream is None:
-                return
-            buf = bytearray()
-            while True:
-                chunk = stream.read(1024)
-                if not chunk:
-                    break
-                buf.extend(chunk)
-                while True:
-                    idx_n = buf.find(b"\n")
-                    idx_r = buf.find(b"\r")
-                    candidates = [i for i in (idx_n, idx_r) if i != -1]
-                    if not candidates:
-                        break
-                    cut = min(candidates)
-                    raw_line = bytes(buf[:cut])
-                    del buf[: cut + 1]
-                    text = raw_line.decode("utf-8", errors="replace")
-                    if text:
-                        sink.append(text)
-                        if callback:
-                            callback(text)
-            if buf:
-                text = bytes(buf).decode("utf-8", errors="replace")
-                sink.append(text)
-                if callback:
-                    callback(text)
-            stream.close()
-
-        t_out = threading.Thread(
-            target=_pump, args=(proc.stdout, stdout_chunks, on_stdout_line), daemon=True
-        )
-        t_err = threading.Thread(
-            target=_pump, args=(proc.stderr, stderr_chunks, on_stderr_line), daemon=True
-        )
-        t_out.start()
-        t_err.start()
+        threads = [
+            threading.Thread(target=_pump_lines, args=(proc.stdout, stdout_lines, on_stdout_line), daemon=True),
+            threading.Thread(target=_pump_lines, args=(proc.stderr, stderr_lines, on_stderr_line), daemon=True),
+        ]
+        for t in threads:
+            t.start()
 
         while proc.poll() is None:
             if cancel_event and cancel_event.is_set():
                 cancelled = True
-                try:
-                    proc.terminate()
-                    proc.wait(timeout=5)
-                except subprocess.TimeoutExpired:
-                    proc.kill()
+                terminate_processes([proc])
                 break
             time.sleep(0.05)
 
-        t_out.join(timeout=5)
-        t_err.join(timeout=5)
+        for t in threads:
+            t.join(timeout=5)
         rc = proc.wait()
 
         return CommandResult(
             command=cmd_list,
             returncode=rc,
-            stdout="\n".join(stdout_chunks),
-            stderr="\n".join(stderr_chunks),
+            stdout="\n".join(stdout_lines),
+            stderr="\n".join(stderr_lines),
             duration_seconds=time.monotonic() - start,
             cancelled=cancelled,
         )
@@ -218,7 +249,7 @@ class CommandExecutor:
         start = time.monotonic()
         env = c_locale_env(extra_env)
         procs: list[subprocess.Popen] = []
-        stderr_buffers: list[list[str]] = [[] for _ in cmd_lists]
+        stderr_buffers: list[deque[str]] = [deque(maxlen=MAX_BUFFERED_LINES) for _ in cmd_lists]
         threads: list[threading.Thread] = []
         cancelled = False
 
@@ -228,95 +259,58 @@ class CommandExecutor:
                 is_last = idx == len(cmd_lists) - 1
                 proc = subprocess.Popen(
                     cmd,
-                    stdin=prev_stdout,
+                    stdin=prev_stdout if prev_stdout is not None else subprocess.DEVNULL,
                     stdout=subprocess.PIPE if not is_last else subprocess.DEVNULL,
                     stderr=subprocess.PIPE,
                     env=env,
                     bufsize=0,
+                    start_new_session=True,
                 )
                 if prev_stdout is not None:
                     prev_stdout.close()
                 prev_stdout = proc.stdout
                 procs.append(proc)
-
-            def _pump_err(stage_idx: int, stream) -> None:
-                if stream is None:
-                    return
-                buf = bytearray()
-                while True:
-                    chunk = stream.read(1024)
-                    if not chunk:
-                        break
-                    buf.extend(chunk)
-                    while True:
-                        idx_n = buf.find(b"\n")
-                        idx_r = buf.find(b"\r")
-                        cands = [i for i in (idx_n, idx_r) if i != -1]
-                        if not cands:
-                            break
-                        cut = min(cands)
-                        line = bytes(buf[:cut]).decode("utf-8", errors="replace")
-                        del buf[: cut + 1]
-                        if line:
-                            stderr_buffers[stage_idx].append(line)
-                            if on_stage_stderr:
-                                on_stage_stderr(stage_idx, line)
-                if buf:
-                    line = bytes(buf).decode("utf-8", errors="replace")
-                    stderr_buffers[stage_idx].append(line)
-                    if on_stage_stderr:
-                        on_stage_stderr(stage_idx, line)
-                stream.close()
-
-            for idx, proc in enumerate(procs):
-                t = threading.Thread(target=_pump_err, args=(idx, proc.stderr), daemon=True)
-                t.start()
-                threads.append(t)
-
-            while any(p.poll() is None for p in procs):
-                if cancel_event and cancel_event.is_set():
-                    cancelled = True
-                    for p in procs:
-                        if p.poll() is None:
-                            try:
-                                p.terminate()
-                            except OSError:
-                                pass
-                    time.sleep(1.0)
-                    for p in procs:
-                        if p.poll() is None:
-                            try:
-                                p.kill()
-                            except OSError:
-                                pass
-                    break
-                time.sleep(0.05)
-
-            for t in threads:
-                t.join(timeout=5)
-
-            elapsed = time.monotonic() - start
-            return [
-                CommandResult(
-                    command=cmd_lists[idx],
-                    returncode=procs[idx].wait(),
-                    stdout="",
-                    stderr="\n".join(stderr_buffers[idx]),
-                    duration_seconds=elapsed,
-                    cancelled=cancelled,
-                )
-                for idx in range(len(procs))
-            ]
         except FileNotFoundError as exc:
-            for p in procs:
-                if p.poll() is None:
-                    p.kill()
+            terminate_processes(procs)
             return [
                 CommandResult(
-                    command=cmd_lists[0],
+                    command=cmd_lists[len(procs)],
                     returncode=127,
                     stdout="",
                     stderr=f"Pipeline-Befehl nicht gefunden: {exc}",
                     duration_seconds=time.monotonic() - start,
                 )
             ]
+
+        for idx, proc in enumerate(procs):
+
+            def _on_line(line: str, stage_idx: int = idx) -> None:
+                if on_stage_stderr:
+                    on_stage_stderr(stage_idx, line)
+
+            t = threading.Thread(target=_pump_lines, args=(proc.stderr, stderr_buffers[idx], _on_line), daemon=True)
+            t.start()
+            threads.append(t)
+
+        while any(p.poll() is None for p in procs):
+            if cancel_event and cancel_event.is_set():
+                cancelled = True
+                terminate_processes(procs)
+                break
+            time.sleep(0.05)
+
+        for t in threads:
+            t.join(timeout=5)
+
+        elapsed = time.monotonic() - start
+        return [
+            CommandResult(
+                command=cmd_lists[idx],
+                returncode=procs[idx].wait(),
+                stdout="",
+                stderr="\n".join(stderr_buffers[idx]),
+                duration_seconds=elapsed,
+                cancelled=cancelled,
+            )
+            for idx in range(len(procs))
+        ]

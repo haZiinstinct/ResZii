@@ -9,7 +9,7 @@ import shutil
 import subprocess
 import sys
 
-from .store import AuthProfile, AuthStore
+from .store import DEFAULT_API_MODEL, AuthProfile, AuthStore, normalize_base_url
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -25,9 +25,11 @@ def main(argv: list[str] | None = None) -> int:
         choices=["claude-account", "anthropic", "offline"],
         help="Anmeldemodus direkt wählen",
     )
-    parser.add_argument("--api-key", help="Anthropic API-Key direkt übergeben (sk-ant-...)")
-    parser.add_argument("--base-url", help="Optionale Anthropic API Base-URL")
-    parser.add_argument("--model", help="Claude-Modell überschreiben (z. B. sonnet, opus, claude-sonnet-4-5)")
+    parser.add_argument("--base-url", help="Optionale Anthropic API Base-URL (nur https://)")
+    parser.add_argument(
+        "--model",
+        help=f"Claude-Modell überschreiben (Claude-Account: sonnet/opus/haiku · API-Key: z. B. {DEFAULT_API_MODEL})",
+    )
     args = parser.parse_args(argv)
 
     store = AuthStore()
@@ -41,6 +43,8 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Claude CLI:  {shutil.which('claude') or 'nicht installiert'}")
         print(f"AGY CLI:     {shutil.which('agy') or 'nicht installiert'}")
         print(f"Speicherort: {store.config_dir} ({'Persistenz aktiv' if store.is_persistent else 'Nur RAM / Live'})")
+        if store.last_load_error:
+            print(f"Warnung:     {store.last_load_error}", file=sys.stderr)
         return 0
 
     if args.logout:
@@ -101,17 +105,26 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     if provider == "anthropic":
-        key = args.api_key or getpass.getpass("Anthropic API-Key (sk-ant-...): ").strip()
+        # Never accept the key via argv (visible in `ps` and shell history): env var or hidden prompt only.
+        key = os.environ.get("ANTHROPIC_API_KEY", "").strip() or getpass.getpass("Anthropic API-Key (sk-ant-...): ").strip()
         if not key:
             print("Kein API-Key eingegeben – Abbruch.", file=sys.stderr)
             return 1
-        model = args.model or "claude-sonnet-4-5"
+        model = args.model or DEFAULT_API_MODEL
+        if model in {"sonnet", "opus", "haiku"}:
+            print(f"Hinweis: Alias '{model}' gilt nur im Claude-Account-Modus – verwende {DEFAULT_API_MODEL}.")
+            model = DEFAULT_API_MODEL
+        try:
+            base_url = normalize_base_url(args.base_url)
+        except ValueError as exc:
+            print(str(exc), file=sys.stderr)
+            return 1
         store.save(
             AuthProfile(
                 provider="anthropic",
                 auth_mode="api_key",
                 api_key=key,
-                base_url=args.base_url or "https://api.anthropic.com",
+                base_url=base_url,
                 model=model,
             )
         )

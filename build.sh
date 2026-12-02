@@ -31,7 +31,8 @@ if [[ "${1:-}" == "--docker" ]]; then
     echo "[ResZii] Baue Builder-Docker-Image..."
     docker build -f "${ISO_BUILD_DIR}/Dockerfile.builder" -t reszii-builder:latest "${ISO_BUILD_DIR}"
     echo "[ResZii] Starte privilegierten live-build Container..."
-    docker run --rm --privileged \
+    # MSYS_NO_PATHCONV: Git Bash on Windows would rewrite the container path "/workspace" to C:/Program Files/Git/...
+    MSYS_NO_PATHCONV=1 docker run --rm --privileged \
         -v "${SCRIPT_DIR}:/workspace" \
         -e "DEBIAN_RELEASE=${DEBIAN_RELEASE}" \
         -e "ARCH=${ARCH}" \
@@ -127,7 +128,20 @@ if [[ -z "${BUILT_ISO}" || ! -f "${BUILT_ISO}" ]]; then
     exit 1
 fi
 
-mv -f "${BUILT_ISO}" "${OUT_DIR}/${ISO_NAME}"
+# An ISO that is still open elsewhere (VM, Rufus, mounted image) cannot be replaced on Windows hosts:
+# keep the fresh build under a second name instead of losing a 40-minute build.
+if ! mv -f "${BUILT_ISO}" "${OUT_DIR}/${ISO_NAME}"; then
+    # CI must never publish under a second name next to a stale artifact
+    if [[ -n "${CI:-}" ]]; then
+        echo "FEHLER: ${OUT_DIR}/${ISO_NAME} konnte nicht ersetzt werden." >&2
+        exit 1
+    fi
+    LOCKED_NAME="${ISO_NAME}"
+    ISO_NAME="reszii-${VERSION}-${ARCH}-$(date +%Y%m%d-%H%M%S).iso"
+    echo "WARNUNG: ${OUT_DIR}/${LOCKED_NAME} ist gesperrt (VM/Rufus/eingehaengt?) und VERALTET." >&2
+    echo "WARNUNG: Der neue Build liegt unter ${OUT_DIR}/${ISO_NAME} - die alte Datei nicht mehr verwenden." >&2
+    mv -f "${BUILT_ISO}" "${OUT_DIR}/${ISO_NAME}"
+fi
 (cd "${OUT_DIR}" && sha256sum "${ISO_NAME}" > "${ISO_NAME}.sha256")
 
 # Post-build ISO structure sanity verification (UEFI Secure Boot, Legacy BIOS, Ventoy, SquashFS)

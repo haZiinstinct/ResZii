@@ -82,6 +82,7 @@ def parse_lsblk_json(
     def _collect_partitions(
         node: dict[str, Any], parent_dev: str, out: list[PartitionInfo]
     ) -> None:
+        node_path = str(node.get("name") or node.get("kname") or "")
         for child in node.get("children") or []:
             cpath = str(child.get("name") or child.get("kname") or "")
             blk = blkid_map.get(cpath, {})
@@ -93,6 +94,7 @@ def parse_lsblk_json(
                 device=cpath,
                 kname=str(child.get("kname") or os.path.basename(cpath)),
                 parent_device=parent_dev,
+                container_device=node_path,
                 size_bytes=_to_int(child.get("size")),
                 fstype=str(child.get("fstype") or blk.get("TYPE") or ""),
                 uuid=str(child.get("uuid") or blk.get("UUID") or ""),

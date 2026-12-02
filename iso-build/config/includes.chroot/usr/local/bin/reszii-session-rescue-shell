@@ -7,8 +7,8 @@ openbox &
 OB_PID=$!
 sleep 0.4
 
-# Ensure SSH server is active for remote rescue access
-sudo systemctl start ssh 2>/dev/null || true
+# Remote rescue access: start SSH with a random per-boot password (shown in the banner below)
+sudo /usr/local/sbin/reszii-ssh-enable.sh >/dev/null 2>&1 || true
 
 # IMPORTANT: --disable-server keeps xfce4-terminal attached to this X session!
 xfce4-terminal \
@@ -25,11 +25,12 @@ printf "  Res\033[38;2;248;250;252mZ\033[38;2;0;212;255mii v1.0.0 Rescue Shell  
 echo "========================================================================"
 printf "\033[0m"
 echo "  IP-Adressen:   $(hostname -I 2>/dev/null || echo offline)"
-echo "  SSH-Login:     ssh reszii@<IP>  (Passwort: reszii)"
+echo "  SSH-Login:     ssh reszii@<IP>  (Passwort: $(cat /run/reszii/ssh-password 2>/dev/null || echo "SSH aus - sudo reszii-ssh-enable.sh"))"
 echo "  Boot-Modus:    $(grep -oE "toram|persistence|nomodeset" /proc/cmdline | tr "\n" " " || echo Standard)"
 echo "  KI-Rettung:    claude (cc) | agy (ag)  |  reszii-cli --help"
 echo "  Befehls-Hilfe: hilfe   (oder reszii-help <suchwort>)"
 echo "  Klonen/Sync:   clonezilla          |  reszii-login"
+echo "  Bluetooth:     bluetoothctl  (scan on -> pair/trust/connect <MAC>)"
 echo "========================================================================"
 exec tmux new-session -A -s reszii-rescue
 '

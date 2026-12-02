@@ -10,9 +10,17 @@ from reszii_core import ResZiiEngine
 
 from .tools import ToolRegistry
 
+# A plan created here lives in this server process: an MCP client has no way to approve it.
+# That is intentional - approval needs a human at ResZii Studio or an interactive `reszii-cli` prompt.
+_MCP_PLAN_NOTICE = (
+    "Nur Vorschau: Dieser Plan (Pre-Flight-Ergebnis + Befehle) kann über MCP NICHT freigegeben oder ausgeführt "
+    "werden. Zeige ihn dem Benutzer; ausführen kann er die Aktion mit Safety Gate in ResZii Studio oder selbst im "
+    "Terminal über `reszii-cli` (interaktive [J/n]-Bestätigung)."
+)
+
 
 class MCPToolServer:
-    """Stdio MCP server implementing `initialize`, `tools/list`, and `tools/call`."""
+    """Stdio MCP server implementing `initialize`, `ping`, `tools/list`, and `tools/call`."""
 
     PROTOCOL_VERSION = "2024-11-05"
 
@@ -20,56 +28,58 @@ class MCPToolServer:
         self.engine = engine or ResZiiEngine()
         self.registry = ToolRegistry(self.engine)
 
-    def handle_request(self, request: dict[str, Any]) -> dict[str, Any] | None:
+    @staticmethod
+    def _error(req_id: Any, code: int, message: str) -> dict[str, Any]:
+        return {"jsonrpc": "2.0", "id": req_id, "error": {"code": code, "message": message}}
+
+    def handle_request(self, request: Any) -> dict[str, Any] | None:
+        if not isinstance(request, dict):
+            return self._error(None, -32600, "Invalid Request")
+
         method = request.get("method", "")
         req_id = request.get("id")
-        params = request.get("params") or {}
-
-        if method == "notifications/initialized":
+        if "id" not in request:
+            # JSON-RPC notifications (initialized, cancelled, ...) never get a response.
             return None
+
+        try:
+            result = self._dispatch(str(method), request.get("params"))
+        except Exception as exc:  # a malformed request must not kill the server process
+            return self._error(req_id, -32603, f"Interner Fehler: {type(exc).__name__}: {exc}")
+        if result is None:
+            return self._error(req_id, -32601, f"Methode nicht unterstützt: {method}")
+        return {"jsonrpc": "2.0", "id": req_id, "result": result}
+
+    def _dispatch(self, method: str, params: Any) -> dict[str, Any] | None:
+        params = params if isinstance(params, dict) else {}
 
         if method == "initialize":
             return {
-                "jsonrpc": "2.0",
-                "id": req_id,
-                "result": {
-                    "protocolVersion": self.PROTOCOL_VERSION,
-                    "capabilities": {"tools": {}},
-                    "serverInfo": {"name": "reszii-mcp", "version": "1.0.0"},
-                },
+                "protocolVersion": self.PROTOCOL_VERSION,
+                "capabilities": {"tools": {}},
+                "serverInfo": {"name": "reszii-mcp", "version": "1.0.0"},
             }
-
+        if method == "ping":
+            return {}
         if method == "tools/list":
-            return {
-                "jsonrpc": "2.0",
-                "id": req_id,
-                "result": {"tools": self.registry.get_mcp_tools_list()},
-            }
-
+            return {"tools": self.registry.get_mcp_tools_list()}
         if method == "tools/call":
-            name = str(params.get("name", ""))
-            arguments = dict(params.get("arguments") or {})
-            outcome = self.registry.call_tool(name, arguments)
-            is_error = "error" in outcome.payload
+            arguments = params.get("arguments")
+            outcome = self.registry.call_tool(
+                str(params.get("name", "")),
+                arguments if isinstance(arguments, dict) else {},
+            )
+            payload = outcome.payload
+            if outcome.pending_plan is not None:
+                payload = {**payload, "status": "preview_only", "message": _MCP_PLAN_NOTICE}
+                self.engine.safety_gate.reject(outcome.pending_plan.plan_id)
             return {
-                "jsonrpc": "2.0",
-                "id": req_id,
-                "result": {
-                    "content": [
-                        {
-                            "type": "text",
-                            "text": json.dumps(outcome.payload, ensure_ascii=False, indent=2, default=str),
-                        }
-                    ],
-                    "isError": is_error,
-                },
+                "content": [
+                    {"type": "text", "text": json.dumps(payload, ensure_ascii=False, indent=2, default=str)}
+                ],
+                "isError": "error" in payload,
             }
-
-        return {
-            "jsonrpc": "2.0",
-            "id": req_id,
-            "error": {"code": -32601, "message": f"Methode nicht unterstützt: {method}"},
-        }
+        return None
 
     def serve_stdio(self) -> int:
         for line in sys.stdin:
@@ -79,16 +89,9 @@ class MCPToolServer:
             try:
                 req = json.loads(stripped)
             except json.JSONDecodeError as exc:
-                err_resp = {
-                    "jsonrpc": "2.0",
-                    "id": None,
-                    "error": {"code": -32700, "message": f"Parse error: {exc}"},
-                }
-                sys.stdout.write(json.dumps(err_resp) + "\n")
-                sys.stdout.flush()
-                continue
-
-            resp = self.handle_request(req)
+                resp: dict[str, Any] | None = self._error(None, -32700, f"Parse error: {exc}")
+            else:
+                resp = self.handle_request(req)
             if resp is not None:
                 sys.stdout.write(json.dumps(resp, ensure_ascii=False) + "\n")
                 sys.stdout.flush()

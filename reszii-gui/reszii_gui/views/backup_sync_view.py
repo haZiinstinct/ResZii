@@ -36,7 +36,7 @@ from reszii_core import (
 from ..safety_dialog import SafetyGateDialog
 from ..theme import COLORS
 from ..widgets import BentoCard, HaziiCheckBox, PageHeader, SegmentedSwitch
-from ..workers import CallableWorker, JobExecutionWorker
+from ..workers import CallableWorker, JobExecutionWorker, write_job_running
 
 
 class BackupSyncView(QWidget):
@@ -242,6 +242,7 @@ class BackupSyncView(QWidget):
         dry_card.body_layout.addLayout(act_row)
 
         layout.addWidget(dry_card)
+        layout.addStretch()
         return page
 
     # ------------------------------------------------------------------
@@ -525,7 +526,12 @@ class BackupSyncView(QWidget):
             verify_after_save=self.cz_verify.isChecked(),
             rescue_mode=self.cz_rescue.isChecked(),
         )
-        plan = self.engine.clonezilla.plan_job(cfg)
+        try:
+            plan = self.engine.clonezilla.plan_job(cfg)
+        except Exception as exc:  # e.g. invalid image name
+            self._emit_log(f"Clonezilla-Planung abgebrochen: {exc}", "err")
+            QMessageBox.critical(self, "Clonezilla-Job nicht möglich", str(exc))
+            return
         dlg = SafetyGateDialog(self.engine.safety_gate, plan, parent=self)
         if dlg.exec() and dlg.approval_token:
             token = dlg.approval_token
@@ -562,7 +568,12 @@ class BackupSyncView(QWidget):
 
     def _toggle_image_explorer(self) -> None:
         if self._mounted_explorer_session_id:
-            self.engine.image_explorer.unmount_partition(self._mounted_explorer_session_id)
+            try:
+                self.engine.image_explorer.unmount_partition(self._mounted_explorer_session_id)
+            except RuntimeError as exc:  # still in use, e.g. open in the file manager
+                self._emit_log(str(exc), "err")
+                QMessageBox.warning(self, "Image-Explorer", str(exc))
+                return
             self._mounted_explorer_session_id = None
             self.btn_explore.setText("Image-Explorer (Mount RO)")
             self._emit_log("Image-Explorer: Partition sicher ausgehängt.", "ok")
@@ -610,7 +621,8 @@ class BackupSyncView(QWidget):
             QMessageBox.critical(self, "Image-Explorer Fehler", str(exc))
 
     def _start_job_worker(self, run_fn, status_label: str) -> None:
-        if self._active_worker and self._active_worker.isRunning():
+        if write_job_running():
+            # Also covers jobs started from the Rescue view or an AI card: never two writers at once.
             QMessageBox.warning(self, "Job aktiv", "Es läuft bereits eine Aufgabe. Bitte warten oder abbrechen.")
             return
         self.progress_bar.setValue(0)
