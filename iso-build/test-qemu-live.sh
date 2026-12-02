@@ -315,7 +315,7 @@ pump(3)
 view.send_command('tty; sleep 300 & jobs; kill %1')
 text = pump(4)
 view.stop_shell()
-assert '/dev/pts/' in text and 'Running' in text and 'no job control' not in text, text
+assert '/dev/pts/' in text and '[1]+' in text and 'no job control' not in text and 'Starship' not in text, text
 print('LIVE_TERMINAL_TTY_OK')
 "
 
