@@ -10,7 +10,14 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ISO_BUILD_DIR="${SCRIPT_DIR}/iso-build"
-WORK_DIR="${ISO_BUILD_DIR}/work"
+if [[ -n "${WORK_DIR:-}" ]]; then
+    WORK_DIR="${WORK_DIR}"
+elif [[ -f "/.dockerenv" ]]; then
+    # Use native Linux container filesystem (avoids Windows NTFS/9p mknod, chmod & symlink issues)
+    WORK_DIR="/tmp/aicilla-lb-work"
+else
+    WORK_DIR="${ISO_BUILD_DIR}/work"
+fi
 OUT_DIR="${ISO_BUILD_DIR}/out"
 
 DEBIAN_RELEASE="${DEBIAN_RELEASE:-bookworm}"
@@ -70,7 +77,7 @@ lb config \
     --binary-images iso-hybrid \
     --bootloaders "syslinux,grub-efi" \
     --uefi-secure-boot enable \
-    --debian-installer false \
+    --debian-installer none \
     --apt-recommends false \
     --firmware-chroot true \
     --firmware-binary true \

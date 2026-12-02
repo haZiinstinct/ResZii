@@ -7,6 +7,8 @@ live-boot
 live-boot-initramfs-tools
 live-config
 live-config-systemd
+live-tools
+user-setup
 systemd-sysv
 locales
 console-setup

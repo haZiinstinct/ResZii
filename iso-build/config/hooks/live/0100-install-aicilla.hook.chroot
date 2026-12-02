@@ -46,6 +46,7 @@ if [ -f /etc/pam.d/lightdm ] && ! grep -q "nopasswdlogin" /etc/pam.d/lightdm; th
 fi
 
 echo "[AI-Cilla Hook] Aktiviere Systemd-Dienste & Rescue-Härtung..."
+systemctl enable aicilla-user-init.service || true
 systemctl enable lightdm.service || true
 systemctl enable NetworkManager.service || true
 systemctl enable zramswap.service || true

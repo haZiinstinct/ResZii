@@ -16,6 +16,11 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     shim-signed \
     mtools \
     dosfstools \
+    cpio \
+    gzip \
+    xz-utils \
+    file \
+    openssl \
     rsync \
     ca-certificates \
     curl \

@@ -38,7 +38,9 @@ set timeout_style=menu
 set gfxmode=auto
 set gfxpayload=keep
 
-if loadfont /boot/grub/fonts/unicode.pf2 ; then
+if loadfont /boot/grub/unicode.pf2 ; then
+    terminal_output gfxterm
+elif loadfont /boot/grub/fonts/unicode.pf2 ; then
     terminal_output gfxterm
 elif loadfont unicode ; then
     terminal_output gfxterm

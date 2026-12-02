@@ -64,6 +64,8 @@ def test_required_iso_packages_and_firmware_present() -> None:
         "firmware-misc-nonfree",
         "locales",
         "keyboard-configuration",
+        "user-setup",
+        "live-tools",
     }
     missing = required - pkgs
     assert not missing, f"Fehlende Pflichtpakete: {missing}"
@@ -73,7 +75,7 @@ def test_boot_menus_and_binary_hook_have_all_four_modes() -> None:
     for rel in [
         "iso-build/config/bootloaders/grub-pc/grub.cfg",
         "iso-build/config/bootloaders/grub-efi/grub.cfg",
-        "iso-build/config/bootloaders/isolinux/live.cfg.in",
+        "iso-build/config/bootloaders/syslinux_common/live.cfg.in",
         "iso-build/config/hooks/normal/0200-aicilla-boot-menus.hook.binary",
     ]:
         content = (REPO_ROOT / rel).read_text(encoding="utf-8")
@@ -82,7 +84,7 @@ def test_boot_menus_and_binary_hook_have_all_four_modes() -> None:
         assert "persistence-encryption=luks" in content, rel
         assert "nomodeset" in content, rel
 
-    iso_tpl = (REPO_ROOT / "iso-build/config/bootloaders/isolinux/live.cfg.in").read_text(encoding="utf-8")
+    iso_tpl = (REPO_ROOT / "iso-build/config/bootloaders/syslinux_common/live.cfg.in").read_text(encoding="utf-8")
     assert "@LINUX@" in iso_tpl
     assert "@INITRD@" in iso_tpl
     assert not (REPO_ROOT / "iso-build/config/bootloaders/isolinux/live.cfg").exists()

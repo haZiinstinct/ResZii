@@ -1,0 +1,33 @@
+# AI-Cilla V1 – Syslinux/ISOLINUX Live Boot Entries Template (Legacy BIOS)
+# Expanded automatically by Debian live-build (`@LINUX@` and `@INITRD@`).
+
+label aicilla-standard
+	menu label ^1. AI-Cilla Live (Standard - direkt vom USB-Medium, < 4 GB RAM)
+	menu default
+	linux @LINUX@
+	initrd @INITRD@
+	append boot=live components noswap locales=de_DE.UTF-8 keyboard-layouts=de username=aicilla hostname=ai-cilla quiet splash
+
+label aicilla-toram
+	menu label ^2. AI-Cilla Live - To RAM (toram - Stick nach Boot abziehbar, >= 4 GB RAM)
+	linux @LINUX@
+	initrd @INITRD@
+	append boot=live components noswap toram locales=de_DE.UTF-8 keyboard-layouts=de username=aicilla hostname=ai-cilla quiet splash
+
+label aicilla-persistence
+	menu label ^3. AI-Cilla Live - Persistence (LUKS-verschluesselte Persistenz)
+	linux @LINUX@
+	initrd @INITRD@
+	append boot=live components noswap persistence persistence-encryption=luks persistence-label=persistence locales=de_DE.UTF-8 keyboard-layouts=de username=aicilla hostname=ai-cilla quiet splash
+
+label aicilla-safe-graphics
+	menu label ^4. AI-Cilla Live - Safe Graphics (nomodeset - Kompatibilitaetsmodus)
+	linux @LINUX@
+	initrd @INITRD@
+	append boot=live components noswap nomodeset xforcevesa vga=791 locales=de_DE.UTF-8 keyboard-layouts=de username=aicilla hostname=ai-cilla
+
+label aicilla-toram-persist
+	menu label ^5. AI-Cilla Live - To RAM + Persistence (RAM-Betrieb + LUKS-Keys)
+	linux @LINUX@
+	initrd @INITRD@
+	append boot=live components noswap toram persistence persistence-encryption=luks persistence-label=persistence locales=de_DE.UTF-8 keyboard-layouts=de username=aicilla hostname=ai-cilla quiet splash

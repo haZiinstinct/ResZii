@@ -1,0 +1,12 @@
+[Unit]
+Description=AI-Cilla Live User & LightDM Passwordless Group Setup
+After=live-config.service
+Before=lightdm.service ssh.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/aicilla-user-init.sh
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

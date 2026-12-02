@@ -6,7 +6,6 @@ build-backend = "setuptools.build_meta"
 name = "aicilla-core"
 version = "1.0.0"
 description = "AI-Cilla Core Engine: rsync incremental backup, Clonezilla/partclone imaging, storage inspection, pre-flight checks, and safety gate"
-readme = "../ARCHITECTURE.md"
 requires-python = ">=3.10"
 dependencies = [
     "pydantic>=2.5",
