@@ -64,6 +64,14 @@ Dunkles Design im einheitlichen haZii-Stil (`#0A0A0F` · `#06060A` · `#12121A` 
 
 <br>
 
+<div align="center">
+  <img src="docs/screenshot-terminal.png" alt="ResZii Studio — Rescue-Terminal mit echtem TTY und Job-Kontrolle" width="100%">
+  <br>
+  <sub><b>Rescue-Terminal.</b> Eingebettete Shell mit echtem TTY und Job-Kontrolle; Vollbild-Programme starten über die Schnellknöpfe im eigenen Fenster.</sub>
+</div>
+
+<br>
+
 Acht Arbeitsbereiche in fünf Gruppen, jederzeit erreichbar über die Seitenleiste oder **Strg+K**:
 
 ```text
