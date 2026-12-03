@@ -11,7 +11,7 @@ apt-get update -qq
 apt-get install -y -qq --no-install-recommends \
     qemu-system-x86 qemu-utils ovmf xorriso sshpass openssh-client >/dev/null
 
-ISO="${RESZII_ISO:-/workspace/iso-build/out/reszii-1.0.0-amd64.iso}"
+ISO="${RESZII_ISO:-/workspace/iso-build/out/reszii-1.1.0-amd64.iso}"
 mkdir -p /tmp/boot
 xorriso -osirrox on -indev "$ISO" \
     -extract /live/vmlinuz /tmp/boot/vmlinuz \
@@ -290,8 +290,10 @@ fc-list > /tmp/fonts.txt && grep -qi "JetBrainsMono Nerd Font" /tmp/fonts.txt
 for pkg in firmware-iwlwifi firmware-realtek firmware-atheros firmware-brcm80211 firmware-misc-nonfree firmware-bnx2x; do
     dpkg -s "$pkg" >/dev/null 2>&1 || { echo "MISSING FIRMWARE: $pkg"; exit 1; }
 done
-! dpkg -s firmware-nvidia-gsp >/dev/null 2>&1
-! dpkg -s firmware-netronome >/dev/null 2>&1
+# `! cmd` never trips `set -e`, so negative checks are spelled out
+for pkg in firmware-nvidia-gsp firmware-netronome; do
+    if dpkg -s "$pkg" >/dev/null 2>&1; then echo "UNEXPECTED FIRMWARE: $pkg"; exit 1; fi
+done
 test -f /usr/share/doc/bash/copyright
 test -f /usr/share/doc/fzf/examples/key-bindings.bash
 test ! -d /usr/share/locale/fr
@@ -318,6 +320,25 @@ view.stop_shell()
 assert '/dev/pts/' in text and '[1]+' in text and 'no job control' not in text and 'Starship' not in text, text
 print('LIVE_TERMINAL_TTY_OK')
 "
+
+echo "--- [17] POLKIT: GPARTED & BLUETOOTH WITHOUT A PASSWORD PROMPT IN THE DESKTOP SESSION ---"
+sudo journalctl -u polkit --no-pager > /tmp/polkit.log
+if grep -q "Error opening rules directory" /tmp/polkit.log; then echo "POLKIT RULES NOT LOADED"; exit 1; fi
+grep -Eq "executing [1-9][0-9]* rules" /tmp/polkit.log
+# Log the live user into the real desktop session (LightDM), then ask polkit on behalf of that session
+printf '[Seat:*]\nautologin-user=reszii\nautologin-session=reszii-desktop\nautologin-user-timeout=0\n' | sudo tee /etc/lightdm/lightdm.conf.d/99-test-autologin.conf >/dev/null
+sudo groupadd -f autologin
+sudo usermod -aG autologin reszii
+sudo systemctl restart lightdm
+for _ in $(seq 1 60); do pgrep -u reszii -x lxpanel >/dev/null && break; sleep 3; done
+sleep 5
+PANEL_PID="$(pgrep -u reszii -x lxpanel | sed -n 1p)"
+test -n "${PANEL_PID}"
+pgrep -u reszii -x lxpolkit >/dev/null
+for action in org.gnome.gparted org.blueman.network.setup org.freedesktop.udisks2.filesystem-mount org.freedesktop.NetworkManager.network-control; do
+    pkcheck --action-id "${action}" --process "${PANEL_PID}" || { echo "POLKIT WOULD ASK FOR A PASSWORD: ${action}"; exit 1; }
+done
+echo "LIVE_DESKTOP_SESSION_AND_POLKIT_OK"
 
 echo "=== ALL IN-GUEST LIVE TESTS PASSED 100%! ==="
 GUEST_EOF

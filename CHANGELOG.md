@@ -2,7 +2,7 @@
 
 Alle nennenswerten Änderungen an **ResZii** werden in dieser Datei dokumentiert.
 
-## [Unveröffentlicht] – Audit & Härtung
+## [1.1.0] – 2026-12-03 – Audit & Härtung
 
 ### Neu
 - **Bluetooth** für Mäuse und Tastaturen: `bluez`, `blueman` (Tray-Symbol im Desktop), `bluez-firmware`, Dienst aktiv, Adapter wird beim Boot entsperrt, Kopplungen bleiben mit LUKS-Persistenz erhalten.
@@ -23,6 +23,7 @@ Alle nennenswerten Änderungen an **ResZii** werden in dieser Datei dokumentiert
 - Nur noch gezielt ausgewählte Firmware statt aller Firmware-Pakete (u. a. ohne NVIDIA-GSP, Netronome, Qualcomm-SoC, Sound-DSP); Doku, Manpages und fremde Sprachdateien werden aus dem Image entfernt.
 
 ### Behoben
+- **GParted und Bluetooth-Einstellungen fragten nach einem Root-Passwort, das es nicht gibt:** `polkitd` konnte sein Regelverzeichnis nicht lesen und lud deshalb gar keine Regeln. Die Rechte werden beim Build korrigiert, der Live-Test meldet sich dafür in die Desktop-Sitzung an und prüft es.
 - Clonezilla Disk-zu-Disk-Klon nutzte `-t` (bedeutet `--no-restore-mbr`) statt `-d` für das Ziel.
 - `restoreparts` schreibt die Partitionstabelle nicht mehr neu (`-k`); bestehende Images werden nicht überschrieben.
 - Eingehängte Datenträger ohne Partitionstabelle sowie LUKS/LVM auf einer Zielpartition wurden vom Pre-Flight nicht erkannt.
