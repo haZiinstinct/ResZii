@@ -24,6 +24,18 @@ fetch_verified() {
 
 echo "[ResZii Hook] Konfiguriere Ausführungsrechte & Sudoers..."
 chmod 0440 /etc/sudoers.d/90-reszii-live
+# Copying 60-reszii.rules into the image makes /usr/share/polkit-1/rules.d root-owned while it stays 0700:
+# polkitd (user `polkitd`) then loads NO rules at all - not even Debian's "sudo group is admin" default -
+# and GParted/Blueman ask for a root password that does not exist. Restore the packaged ownership.
+if [ -d /usr/share/polkit-1/rules.d ] && [ -d /etc/polkit-1/rules.d ]; then
+    chown --reference=/etc/polkit-1/rules.d /usr/share/polkit-1/rules.d
+    chmod --reference=/etc/polkit-1/rules.d /usr/share/polkit-1/rules.d
+    chmod 0644 /usr/share/polkit-1/rules.d/*.rules
+    runuser -u polkitd -- test -r /usr/share/polkit-1/rules.d/60-reszii.rules || {
+        echo "FEHLER: polkitd kann die ResZii-Polkit-Regeln nicht lesen." >&2
+        exit 1
+    }
+fi
 chmod +x /usr/local/bin/reszii-session-*
 chmod +x /usr/local/bin/reszii-claude-statusline
 chmod +x /usr/local/sbin/reszii-*.sh
