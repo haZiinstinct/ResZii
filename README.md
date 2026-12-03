@@ -158,7 +158,7 @@ Ehrlich dokumentiert statt verschwiegen:
 | Bereich | Stand |
 | --- | --- |
 | **Hardware-Abdeckung** | End-to-End verifiziert in **QEMU** mit 16 Prüfschritten (UEFI OVMF → Shim → GRUB2, `toram`, alle Rettungs-Binaries, Qt6 Studio, Live-`rsync`, Live-`partclone` und `ocs-sr` inkl. Zurückspielen, SSH-Opt-in, Terminal-TTY). Echte Laptop-Tests mit exotischen RAID-Controllern, Intel VMD/RST oder proprietären NVIDIA-GPUs stehen je nach Gerät an — bei Grafikproblemen hilft der Boot-Eintrag **Safe Graphics (`nomodeset`)**. |
-| **Bluetooth** | Pakete, Dienst und Firmware sind an Bord, in QEMU gibt es aber keinen Adapter — die Kopplung echter Mäuse/Tastaturen ist bislang nicht auf realer Hardware bestätigt. |
+| **Bluetooth** | Mit v1.1.0 auf echter Hardware bestätigt (Kopplung funktioniert). Der automatische QEMU-Test kann das mangels Adapter nicht abdecken; bei exotischen Bluetooth-Chips kann Firmware fehlen. |
 | **Firmware-Auswahl** | Für eine schlanke ISO ist gezielt Firmware für gängige Laptops, Desktops und Server-Netzwerkkarten enthalten (Intel, Realtek, Atheros, Broadcom, MediaTek, AMD-Grafik, bnx2/bnx2x, QLogic). Exotische Geräte (z. B. Netronome-Karten, alte Intel-`ipw2x00`-WLAN-Chips) bringen keine Firmware mit. |
 | **Bootloader-Reparatur** | Mit Fake-Befehlen und in der Planung getestet; die Reparatur eines real installierten Systems mit separatem `/boot` ist noch nicht auf echter Hardware bestätigt. |
 | **Eingebettetes Terminal** | Zeilenbasiert (`TERM=dumb`, schlichter Prompt). Programme mit Cursor-Steuerung laufen deshalb im eigenen Terminalfenster. |
