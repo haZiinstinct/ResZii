@@ -86,27 +86,27 @@ fi
 echo "=== TEST 3: Live In-Guest Verification (12 Checks) ==="
 sshpass -p "${SSH_TEST_PW}" ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -p 2222 reszii@127.0.0.1 'bash -s' << 'GUEST_EOF'
 set -euo pipefail
-echo "--- [1/12] USER, HOSTNAME, SUDO & CMDLINE ---"
+echo "--- [1/17] USER, HOSTNAME, SUDO & CMDLINE ---"
 id
 hostname
 sudo -n id
 uname -a
 cat /proc/cmdline
 
-echo "--- [2/12] TORAM AUTO-UNMOUNT CHECK ---"
+echo "--- [2/17] TORAM AUTO-UNMOUNT CHECK ---"
 echo "findmnt /run/live/medium: $(findmnt /run/live/medium 2>&1 || echo UNMOUNTED_OK)"
 sudo journalctl -t reszii-toram --no-pager || true
 
-echo "--- [3/12] ZRAM & DISK SWAP CHECK ---"
+echo "--- [3/17] ZRAM & DISK SWAP CHECK ---"
 swapon --show || true
 free -h
 
-echo "--- [4/12] SYSTEMD SERVICES ---"
+echo "--- [4/17] SYSTEMD SERVICES ---"
 for svc in reszii-user-init lightdm NetworkManager ssh zramswap reszii-toram-unmount reszii-disable-disk-swap; do
     echo "service $svc: $(systemctl is-active $svc 2>&1 || true)"
 done
 
-echo "--- [5/12] LIGHTDM SESSIONS, WALLPAPER & DARK DESKTOP ---"
+echo "--- [5/17] LIGHTDM SESSIONS, WALLPAPER & DARK DESKTOP ---"
 ls -la /usr/share/xsessions/reszii-*.desktop
 test -f /usr/share/backgrounds/reszii-wallpaper.png
 test -f /home/reszii/.config/starship.toml
@@ -120,7 +120,7 @@ test -f /home/reszii/.gemini/config/mcp_config.json
 test -f /home/reszii/GEMINI.md
 echo "DESKTOP_AND_DOTFILES_OK"
 
-echo "--- [6/12] CLAUDE CODE CLI, ANTIGRAVITY CLI, STARSHIP, CHROMIUM & STATUSLINE ---"
+echo "--- [6/17] CLAUDE CODE CLI, ANTIGRAVITY CLI, STARSHIP, CHROMIUM & STATUSLINE ---"
 claude --version
 agy --version
 starship --version
@@ -129,7 +129,7 @@ echo '{"model":{"display_name":"Claude Sonnet 4.5"},"context_window":{"used_perc
 echo ""
 fc-list | grep -iE "JetBrains|Inter" | head -n 8
 
-echo "--- [7/12] CORE RESCUE & DOTFILES BINARIES ---"
+echo "--- [7/17] CORE RESCUE & DOTFILES BINARIES ---"
 for bin in claude agy starship chromium pcmanfm lxpanel openbox mousepad lxrandr xfce4-screenshooter bat eza fzf zoxide rg iw rfkill ethtool usbmuxd 7z lshw iperf3 clonezilla ocs-sr partclone.ext4 partclone.fat partclone.ntfs rsync rclone borg fsarchiver gparted parted sgdisk nwipe chntpw ddrescue testdisk smartctl nvme efibootmgr reszii-cli reszii-login reszii-studio reszii-mcp reszii-help; do
     if command -v "$bin" >/dev/null 2>&1 || [ -x "/usr/sbin/$bin" ] || [ -x "/sbin/$bin" ]; then
         echo "OK: $bin"
@@ -139,7 +139,7 @@ for bin in claude agy starship chromium pcmanfm lxpanel openbox mousepad lxrandr
     fi
 done
 
-echo "--- [8/12] PYSIDE6 QT6 & RESZII STUDIO INSTANTIATION (OFFSCREEN) ---"
+echo "--- [8/17] PYSIDE6 QT6 & RESZII STUDIO INSTANTIATION (OFFSCREEN) ---"
 QT_QPA_PLATFORM=offscreen /opt/reszii-venv/bin/python -c "
 import sys
 from PySide6.QtWidgets import QApplication
@@ -156,11 +156,11 @@ win.terminal_view.stop_shell()
 print('QT6_GUI_INSTANTIATION_OK')
 "
 
-echo "--- [9/12] LIVE RESZII-CLI INSPECT STORAGE & RESZII-HELP ---"
+echo "--- [9/17] LIVE RESZII-CLI INSPECT STORAGE & RESZII-HELP ---"
 sudo reszii-cli inspect storage | head -n 40
 reszii-help rsync | head -n 14
 
-echo "--- [10/12] LIVE RSYNC INCREMENTAL SNAPSHOT TEST ---"
+echo "--- [10/17] LIVE RSYNC INCREMENTAL SNAPSHOT TEST ---"
 mkdir -p /tmp/rs_src /tmp/rs_dst
 echo "hello reszii live" > /tmp/rs_src/test.txt
 /opt/reszii-venv/bin/python -c "
@@ -182,7 +182,7 @@ print('LIVE_RSYNC_SNAPSHOT_2_LINKDEST_OK:', res2.output_path)
 "
 cat /tmp/rs_dst/latest/test.txt
 
-echo "--- [11/12] LIVE PARTCLONE + VERIFY + IMAGE-EXPLORER ON REAL EXT4 VIRTIO DISK ---"
+echo "--- [11/17] LIVE PARTCLONE + VERIFY + IMAGE-EXPLORER ON REAL EXT4 VIRTIO DISK ---"
 sudo parted --script /dev/vda mklabel gpt mkpart primary ext4 1MiB 256MiB
 sudo udevadm settle
 sudo mkfs.ext4 -F -L testpart /dev/vda1 >/dev/null
@@ -213,10 +213,10 @@ print('LIVE_IMAGE_EXPLORER_RECOVERY_OK:', content)
 eng.image_explorer.unmount_partition(sess.session_id)
 "
 
-echo "--- [12/12] LIVE RESZII-MCP JSON-RPC HANDSHAKE ---"
+echo "--- [12/17] LIVE RESZII-MCP JSON-RPC HANDSHAKE ---"
 printf '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}\n' | reszii-mcp | head -n 1
 
-echo "--- [13] HARDENING: SSH OPT-IN, BLUETOOTH, NO AUTOMOUNT ---"
+echo "--- [13/17] HARDENING: SSH OPT-IN, BLUETOOTH, NO AUTOMOUNT ---"
 test "$(systemctl is-enabled ssh 2>/dev/null || true)" = "disabled"
 sudo test -s /run/reszii/ssh-password
 test "$(systemctl is-enabled bluetooth 2>/dev/null || true)" = "enabled"
@@ -226,7 +226,7 @@ grep -q "mount_removable=0" /home/reszii/.config/pcmanfm/reszii/pcmanfm.conf
 id -nG reszii | tr ' ' '\n' | grep -qx nopasswdlogin
 echo "HARDENING_DEFAULTS_OK"
 
-echo "--- [14] LIVE OCS-SR SAVE + RESTOREPARTS ROUND TRIP (text mode, keeps partition table) ---"
+echo "--- [14/17] LIVE OCS-SR SAVE + RESTOREPARTS ROUND TRIP (text mode, keeps partition table) ---"
 sudo /opt/reszii-venv/bin/python -c "
 import subprocess
 from reszii_core import ResZiiEngine, ClonezillaJobConfig
@@ -259,7 +259,7 @@ sudo mount -o ro /dev/vda1 /tmp/vda1_mnt
 test "$(sudo cat /tmp/vda1_mnt/important.txt)" = "secret-rescue-file-42"
 echo "LIVE_RESTORED_FILE_OK"
 
-echo "--- [15] LIVE SAFETY: MOUNTED TARGET REFUSED, CANCEL KILLS THE PROCESS TREE ---"
+echo "--- [15/17] LIVE SAFETY: MOUNTED TARGET REFUSED, CANCEL KILLS THE PROCESS TREE ---"
 sudo /opt/reszii-venv/bin/python -c "
 import subprocess, threading, time
 from reszii_core import ResZiiEngine
@@ -284,7 +284,7 @@ print('LIVE_CANCEL_KILLS_TREE_OK')
 "
 sudo umount /tmp/vda1_mnt
 
-echo "--- [16] SLIM IMAGE, PINNED TOOLS & TERMINAL TTY ---"
+echo "--- [16/17] SLIM IMAGE, PINNED TOOLS & TERMINAL TTY ---"
 starship --version | sed -n 1p
 fc-list > /tmp/fonts.txt && grep -qi "JetBrainsMono Nerd Font" /tmp/fonts.txt
 for pkg in firmware-iwlwifi firmware-realtek firmware-atheros firmware-brcm80211 firmware-misc-nonfree firmware-bnx2x; do
@@ -321,7 +321,7 @@ assert '/dev/pts/' in text and '[1]+' in text and 'no job control' not in text a
 print('LIVE_TERMINAL_TTY_OK')
 "
 
-echo "--- [17] POLKIT: GPARTED & BLUETOOTH WITHOUT A PASSWORD PROMPT IN THE DESKTOP SESSION ---"
+echo "--- [17/17] POLKIT: GPARTED & BLUETOOTH WITHOUT A PASSWORD PROMPT IN THE DESKTOP SESSION ---"
 sudo journalctl -u polkit --no-pager > /tmp/polkit.log
 if grep -q "Error opening rules directory" /tmp/polkit.log; then echo "POLKIT RULES NOT LOADED"; exit 1; fi
 grep -Eq "executing [1-9][0-9]* rules" /tmp/polkit.log
