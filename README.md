@@ -157,7 +157,7 @@ Ehrlich dokumentiert statt verschwiegen:
 
 | Bereich | Stand |
 | --- | --- |
-| **Hardware-Abdeckung** | End-to-End verifiziert in **QEMU** mit 16 Prüfschritten (UEFI OVMF → Shim → GRUB2, `toram`, alle Rettungs-Binaries, Qt6 Studio, Live-`rsync`, Live-`partclone` und `ocs-sr` inkl. Zurückspielen, SSH-Opt-in, Terminal-TTY). Echte Laptop-Tests mit exotischen RAID-Controllern, Intel VMD/RST oder proprietären NVIDIA-GPUs stehen je nach Gerät an — bei Grafikproblemen hilft der Boot-Eintrag **Safe Graphics (`nomodeset`)**. |
+| **Hardware-Abdeckung** | End-to-End verifiziert in **QEMU** mit 17 Prüfschritten (UEFI OVMF → Shim → GRUB2, `toram`, alle Rettungs-Binaries, Qt6 Studio, Live-`rsync`, Live-`partclone` und `ocs-sr` inkl. Zurückspielen, SSH-Opt-in, Terminal-TTY, Polkit in der Desktop-Sitzung). Echte Laptop-Tests mit exotischen RAID-Controllern, Intel VMD/RST oder proprietären NVIDIA-GPUs stehen je nach Gerät an — bei Grafikproblemen hilft der Boot-Eintrag **Safe Graphics (`nomodeset`)**. |
 | **Bluetooth** | Mit v1.1.0 auf echter Hardware bestätigt (Kopplung funktioniert). Der automatische QEMU-Test kann das mangels Adapter nicht abdecken; bei exotischen Bluetooth-Chips kann Firmware fehlen. |
 | **Firmware-Auswahl** | Für eine schlanke ISO ist gezielt Firmware für gängige Laptops, Desktops und Server-Netzwerkkarten enthalten (Intel, Realtek, Atheros, Broadcom, MediaTek, AMD-Grafik, bnx2/bnx2x, QLogic). Exotische Geräte (z. B. Netronome-Karten, alte Intel-`ipw2x00`-WLAN-Chips) bringen keine Firmware mit. |
 | **Bootloader-Reparatur** | Mit v1.1.0 auf echter Hardware bestätigt, auch für ein installiertes System mit separatem `/boot`. |
@@ -208,7 +208,7 @@ sudo ./build.sh
 # Legacy BIOS testen:
 ./run-qemu.sh --bios --ram 2G
 
-# 4. Automatischer Live-Test (bootet die ISO in QEMU und prüft 16 Schritte im laufenden System)
+# 4. Automatischer Live-Test (bootet die ISO in QEMU und prüft 17 Schritte im laufenden System)
 docker run --rm --privileged -v "$PWD:/workspace:ro" debian:bookworm \
     bash /workspace/iso-build/test-qemu-live.sh
 ```
