@@ -34,4 +34,4 @@ ResZii ist ein Rettungs- und Sicherungssystem mit direktem Zugriff auf Blockger�
 
 ## 3. Sicherheitslücken melden
 
-Bitte melde Sicherheitsprobleme verantwortungsvoll über GitHub Issues oder per E-Mail an **kontakt@hazii.org**.
+Bitte melde Sicherheitsprobleme verantwortungsvoll über GitHub Issues oder per E-Mail an **kontakt@hazii.de**.
