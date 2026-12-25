@@ -1,4 +1,4 @@
-"""Main window for ResZii Studio in the authentic haZii (WinZii / DoZii / hazii.org) aesthetic."""
+"""Main window for ResZii Studio in the authentic haZii (WinZii / DoZii / hazii.de) aesthetic."""
 
 from __future__ import annotations
 
@@ -214,7 +214,7 @@ class MainWindow(QMainWindow):
         nav_scroll.setWidget(nav_host)
         sb_layout.addWidget(nav_scroll, 1)
 
-        # Sidebar Footer: DoZii Telemetry Card + Version + haZii.org Credit
+        # Sidebar Footer: DoZii Telemetry Card + Version + haZii.de Credit
         footer_box = QWidget()
         fl = QVBoxLayout(footer_box)
         fl.setContentsMargins(14, 8, 14, 16)
@@ -241,11 +241,11 @@ class MainWindow(QMainWindow):
             f"<span style='color:{COLORS['cyan']}; font-weight:700;'>ha</span>"
             f"<span style='color:{COLORS['text_bright']}; font-weight:700;'>Z</span>"
             f"<span style='color:{COLORS['cyan']}; font-weight:700;'>ii</span>"
-            f"<span style='color:{COLORS['cyan_dim']}; font-weight:700;'>.org</span>"
+            f"<span style='color:{COLORS['cyan_dim']}; font-weight:700;'>.de</span>"
         )
         self.hazii_credit.setObjectName("HaziiCredit")
         self.hazii_credit.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
-        self.hazii_credit.setToolTip("https://hazii.org")
+        self.hazii_credit.setToolTip("https://hazii.de")
         self.hazii_credit.installEventFilter(self)
         meta_col.addWidget(self.hazii_credit)
 
@@ -400,7 +400,7 @@ class MainWindow(QMainWindow):
 
     def eventFilter(self, obj, event) -> bool:
         if obj is self.hazii_credit and event.type() == QEvent.Type.MouseButtonRelease:
-            webbrowser.open("https://hazii.org")
+            webbrowser.open("https://hazii.de")
             return True
         return super().eventFilter(obj, event)
 

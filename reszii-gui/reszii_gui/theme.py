@@ -1,6 +1,6 @@
 """Authentic haZii Design System tokens, bundled OFL font loader, and Qt6 stylesheet for ResZii Studio.
 
-Derived 1:1 from the unified haZii visual language (WinZii / DoZii / VoZii / hazii.org):
+Derived 1:1 from the unified haZii visual language (WinZii / DoZii / VoZii / hazii.de):
 - Obsidian/ink surfaces (#0A0A0F page, #06060A chrome/inputs, #12121A static cards)
 - Electric cyan brand accent (#00D4FF) with subtle translucent active states
 - WCAG 3:1 interactive borders (#59636F) and >= 4.5:1 text hierarchy
@@ -15,7 +15,7 @@ from PySide6.QtGui import QColor, QFont, QFontDatabase, QPalette
 from PySide6.QtWidgets import QApplication
 
 # ---------------------------------------------------------------------------
-# Color Tokens (exact match to WinZii Theme.xaml & hazii.org global.css)
+# Color Tokens (exact match to WinZii Theme.xaml & hazii.de global.css)
 # ---------------------------------------------------------------------------
 COLORS: dict[str, str] = {
     # Surfaces
@@ -118,7 +118,7 @@ def build_stylesheet(
 
     return f"""
 /* ==========================================================================
-   ResZii Studio — haZii Design System (WinZii / DoZii / hazii.org)
+   ResZii Studio — haZii Design System (WinZii / DoZii / hazii.de)
    ========================================================================== */
 
 QWidget {{

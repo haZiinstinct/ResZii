@@ -83,7 +83,7 @@ lb config \
     --firmware-chroot false \
     --firmware-binary false \
     --iso-application "ResZii V1 Live Rescue" \
-    --iso-publisher "haZii.org" \
+    --iso-publisher "haZii.de" \
     --iso-volume "RESZII_LIVE" \
     --bootappend-live "boot=live components noswap locales=de_DE.UTF-8 keyboard-layouts=de username=reszii hostname=reszii" \
     --chroot-filesystem squashfs \

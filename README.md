@@ -229,6 +229,6 @@ Hinweise für Beiträge stehen in [CONTRIBUTING.md](CONTRIBUTING.md), Änderunge
 
 <div align="center">
 
-Gebaut von haZii · `// code:` [**haZii.org**](https://hazii.org)
+Gebaut von haZii · `// code:` [**haZii.de**](https://hazii.de)
 
 </div>

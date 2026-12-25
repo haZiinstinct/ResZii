@@ -1,6 +1,6 @@
 # ResZii Live Rescue OS — Systemkontext für Antigravity CLI (`agy`)
 
-Du läufst direkt in **ResZii Live OS** (Debian Bookworm x86_64 Live-Rettungssystem, `// code: haZii.org`).
+Du läufst direkt in **ResZii Live OS** (Debian Bookworm x86_64 Live-Rettungssystem, `// code: haZii.de`).
 
 ## Verfügbare Werkzeuge (vorinstalliert, passwordless `sudo` aktiv)
 - **ResZii MCP-Server (`reszii`)**: Direkt eingebunden. Diagnose-Tools laufen sofort: `inspect_storage`, `check_health`, `inspect_boot`, `inspect_clonezilla_image`, `rsync_dry_run`. Schreibende Tools (`run_rsync_backup`, `run_clonezilla_job`, `repair_bootloader`, `manage_partitions`, `recover_data`, `mount_targets`, `reset_password`, `secure_wipe`) liefern über MCP **nur eine Vorschau** (Pre-Flight-Ergebnis + Befehle) und führen nichts aus — die Freigabe erfolgt durch den Benutzer in ResZii Studio oder per `reszii-cli`.

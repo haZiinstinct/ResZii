@@ -231,7 +231,7 @@ def test_hazii_gui_theme_tokens_and_bundled_ofl_fonts() -> None:
     assert "CommandPaletteDialog" in mw_src
     assert "CollapsibleConsole" in mw_src
     assert "DashboardView" in mw_src
-    assert "hazii.org" in mw_src
+    assert "hazii.de" in mw_src
     assert "ResZii" in mw_src
 
 
