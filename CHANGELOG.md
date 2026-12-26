@@ -2,6 +2,12 @@
 
 Alle nennenswerten Änderungen an **ResZii** werden in dieser Datei dokumentiert.
 
+## [1.1.1] – 2026-12-26
+
+### Geändert
+- ResZii Studio und das Live-System verweisen auf die neue Adresse **hazii.de**.
+- Neu gebautes ISO mit den aktuellen Paketständen und Sicherheitsupdates von Debian Bookworm.
+
 ## [1.1.0] – 2026-12-03 – Audit & Härtung
 
 ### Neu

@@ -8,7 +8,7 @@
 Vom Stick booten, Festplatten sichern, Systeme wiederherstellen, Bootloader reparieren — 100 % offline nutzbar oder optional mit **Claude Code CLI** & **Antigravity CLI** direkt im Terminal.
 
 [![CI](https://github.com/haZiinstinct/ResZii/actions/workflows/ci-and-iso.yml/badge.svg)](https://github.com/haZiinstinct/ResZii/actions/workflows/ci-and-iso.yml)
-![Version](https://img.shields.io/badge/Version-1.1.0-00d4ff?labelColor=0a0a0f&style=flat-square)
+![Version](https://img.shields.io/badge/Version-1.1.1-00d4ff?labelColor=0a0a0f&style=flat-square)
 ![Basis](https://img.shields.io/badge/Debian-Bookworm%20x64-00d4ff?labelColor=0a0a0f&style=flat-square)
 ![Boot](https://img.shields.io/badge/Boot-UEFI%20Secure%20Boot%20%7C%20BIOS%20%7C%20Ventoy-00d4ff?labelColor=0a0a0f&style=flat-square)
 ![Lizenz](https://img.shields.io/badge/Lizenz-MIT-00d4ff?labelColor=0a0a0f&style=flat-square)
@@ -99,7 +99,7 @@ Nach dem Booten in die Standard-Session (**ResZii Desktop**) stehen wie bei Resc
 
 ### 1. Bootbaren USB-Stick erstellen
 
-- **Ventoy (empfohlen):** `reszii-1.1.0-amd64.iso` einfach direkt auf den Ventoy-Stick kopieren — fertig (`loopback.cfg` ist enthalten).
+- **Ventoy (empfohlen):** `reszii-1.1.1-amd64.iso` einfach direkt auf den Ventoy-Stick kopieren — fertig (`loopback.cfg` ist enthalten).
 - **Rufus (Windows):** ISO auswählen und im **DD-Abbild-Modus** schreiben.
 - **balenaEtcher / `dd` (Linux/macOS):** ISO direkt auf das USB-Blockgerät schreiben.
 
@@ -107,10 +107,10 @@ Prüfsumme vor dem Schreiben abgleichen:
 
 ```powershell
 # Windows (PowerShell):
-Get-FileHash .\reszii-1.1.0-amd64.iso -Algorithm SHA256
+Get-FileHash .\reszii-1.1.1-amd64.iso -Algorithm SHA256
 ```
 
-Der Wert muss mit der Datei `reszii-1.1.0-amd64.iso.sha256` aus dem Release übereinstimmen.
+Der Wert muss mit der Datei `reszii-1.1.1-amd64.iso.sha256` aus dem Release übereinstimmen.
 
 ### 2. Boot-Modi im Startmenü (UEFI & Legacy BIOS)
 

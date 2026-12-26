@@ -21,7 +21,7 @@ xfce4-terminal \
 export RESZII_CONFIG_DIR="/etc/reszii/config"
 printf "\033[38;2;0;212;255m"
 echo "========================================================================"
-printf "  Res\033[38;2;248;250;252mZ\033[38;2;0;212;255mii v1.1.0 Rescue Shell  //  Claude CLI · Clonezilla · rsync · tmux\n"
+printf "  Res\033[38;2;248;250;252mZ\033[38;2;0;212;255mii v1.1.1 Rescue Shell  //  Claude CLI · Clonezilla · rsync · tmux\n"
 echo "========================================================================"
 printf "\033[0m"
 echo "  IP-Adressen:   $(hostname -I 2>/dev/null || echo offline)"

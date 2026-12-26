@@ -259,7 +259,7 @@ class DashboardView(QWidget):
         # 1. Live-System Card
         self.card_system.clear_kv_rows()
         os_name = f"{platform.system()} {platform.release()}"
-        self.card_system.set_title("ResZii Live OS v1.1.0")
+        self.card_system.set_title("ResZii Live OS v1.1.1")
         self.card_system.add_kv_row("Boot-Modus", boot_label, COLORS["cyan"] if is_toram else None)
         self.card_system.add_kv_row("Kernel", os_name)
         self.card_system.add_kv_row("Architektur", platform.machine() or "x86_64")

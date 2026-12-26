@@ -50,7 +50,7 @@ from .widgets import (
 )
 from .workers import stop_all_workers, write_job_running
 
-APP_VERSION = "1.1.0"
+APP_VERSION = "1.1.1"
 
 
 def detect_live_boot_mode() -> str:
